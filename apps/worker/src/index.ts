@@ -296,6 +296,10 @@ export function createFlareMoApp(
     const { healthApi } = await import("./routes/health-api"); // fork: health tracker
     return healthApi;
   });
+  mountLazyRoute(app, "/api/app/money", async () => {
+    const { moneyApi } = await import("./routes/money-api"); // fork: money tracker
+    return moneyApi;
+  });
   app.route("/api/app", appApi);
   app.route("/api/public", publicApi);
   // SSR public pages (share/article + sitemap/feed): the largest lazy win —
