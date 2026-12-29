@@ -1,0 +1,21 @@
+import { Link } from "@tanstack/react-router";
+import { WalletIcon } from "lucide-react";
+import { NAV_ACTIVE_CLASS, NAV_ITEM_CLASS } from "@/components/nav-item-styles";
+import { moneyStrings } from "./strings";
+
+// The Money link in the explorer sidebar (fork-owned add-on,
+// docs/fork-money-tracker.md), rendered by PlannerNavLink right after Health.
+
+export function MoneyNavLink({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <Link
+      activeProps={{ className: NAV_ACTIVE_CLASS }}
+      className={NAV_ITEM_CLASS}
+      onClick={onNavigate}
+      to="/money"
+    >
+      <WalletIcon />
+      <span className="min-w-0 flex-1 truncate">{moneyStrings.title}</span>
+    </Link>
+  );
+}

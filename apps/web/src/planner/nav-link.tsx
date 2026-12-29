@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { NAV_ACTIVE_CLASS, NAV_ITEM_CLASS } from "@/components/nav-item-styles";
 import { HealthNavLink } from "@/health/nav-link"; // fork: health tracker
 import { useI18n } from "@/i18n";
+import { MoneyNavLink } from "@/money/nav-link"; // fork: money tracker
 import { plannerFetchReviewStatus } from "./goals-api";
 import {
   plannerGoalsNavLabelFor,
@@ -124,6 +125,7 @@ export function PlannerNavLink({ onNavigate }: { onNavigate?: () => void }) {
         )}
       </PlannerLink>
       <HealthNavLink onNavigate={onNavigate} /> {/* fork: health tracker */}
+      <MoneyNavLink onNavigate={onNavigate} /> {/* fork: money tracker */}
     </>
   );
 }

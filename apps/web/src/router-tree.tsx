@@ -20,6 +20,7 @@ import { isRtlLocale, useI18n } from "@/i18n";
 import { todayKey } from "@/lib/calendar-date";
 import { queryKeys } from "@/lib/query-keys";
 import { allTasksQuery, isTaskView, type TaskView } from "@/lib/task-views";
+import { moneyRoute } from "@/money/route"; // fork: money tracker
 import { plannerRootRoutes, plannerRoutes } from "@/planner/routes"; // fork: planning cockpit
 import { AuthenticatedRoute } from "@/routes/authenticated-route";
 import { indexRoute } from "@/routes/index-route";
@@ -460,6 +461,7 @@ const router = createRouter({
       projectsRoute,
       ...plannerRoutes, // fork: planning cockpit
       healthRoute, // fork: health tracker
+      moneyRoute, // fork: money tracker
       articlesRoute,
       connectRoute,
     ]),
