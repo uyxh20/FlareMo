@@ -143,10 +143,15 @@ const YEAR: MoneyYearResponse = {
 
 let mounted: PlannerTestMount;
 
-const settle = () =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
+// A save refetches the page over a few turns of the event loop, each of which
+// the query library schedules on a timer.
+const settle = async () => {
+  for (let turn = 0; turn < 5; turn += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    });
+  }
+};
 
 async function open() {
   mounted = plannerTestMount(<MoneyPage />, {
@@ -154,7 +159,13 @@ async function open() {
       defaultOptions: { queries: { retry: false } },
     }),
   });
-  await settle();
+  await act(async () => {
+    await vi.waitFor(() => {
+      if (!mounted.container.querySelector('[data-testid="money-big"]')) {
+        throw new Error("The page has not loaded.");
+      }
+    });
+  });
 }
 
 const $ = <T extends Element = HTMLElement>(selector: string) =>

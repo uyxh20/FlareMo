@@ -34,7 +34,7 @@ export function MoneyCalendar({
     sums.set(entry.day, (sums.get(entry.day) ?? 0) + entry.amount_ore);
   }
   return (
-    <div className="min-w-0">
+    <div className="@container min-w-0">
       <div
         aria-hidden="true"
         className="mb-1 grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground"
@@ -89,12 +89,12 @@ export function MoneyCalendar({
                 {number === 1 ? moneyShortDay(day) : number}
               </span>
               {incoming ? (
-                <span className="absolute top-1 right-1 text-[11px] leading-4 font-semibold text-muted-foreground">
+                <span className="absolute top-5 right-1 text-[11px] leading-4 font-semibold text-muted-foreground @[28rem]:top-1">
                   +{moneyShort(incoming, 10_000)}
                 </span>
               ) : null}
               {out ? (
-                <span className="absolute right-1 bottom-1 text-[11px] leading-4 font-semibold tabular-nums @[30rem]:text-[13px]">
+                <span className="absolute right-1 bottom-1 text-[11px] leading-4 font-semibold tabular-nums @[28rem]:text-[13px]">
                   {moneyShort(out, 100_000)}
                 </span>
               ) : null}

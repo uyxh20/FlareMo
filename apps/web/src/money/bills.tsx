@@ -163,7 +163,7 @@ export function MoneyBills({
                     </Button>
                   ) : null}
                   <MoneyAmountField
-                    className="w-26 shrink-0"
+                    className="w-24 shrink-0 @[30rem]:w-26"
                     label={s.billAmount(bill.name)}
                     min={1}
                     value={bill.amount_ore}

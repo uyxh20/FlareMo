@@ -81,24 +81,18 @@ export function moneyInputValue(ore: number): string {
     : (ore / 100).toFixed(2).replace(".", ",");
 }
 
-const format = (options: Intl.DateTimeFormatOptions) => {
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    ...options,
-    timeZone: "UTC",
-  });
-  return (day: string) => formatter.format(new Date(`${day}T12:00:00Z`));
-};
-const monthName = format({ month: "short" });
-const longDay = format({ weekday: "short", day: "numeric", month: "short" });
-const shortDayOf = format({ day: "numeric", month: "short" });
+// Fixed names: locale data spells September "Sept" in some browsers.
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const WEEKDAYS = "Mon Tue Wed Thu Fri Sat Sun".split(" ");
 
-/** `Tue 12 Jan` */
-export const moneyDayLabel = (day: string) => longDay(day).replace(",", "");
-/** `12 Jan` */
-export const moneyShortDay = shortDayOf;
 /** `Jan` for 1 to 12. */
-export const moneyMonthName = (month: number) =>
-  monthName(`2001-${String(month).padStart(2, "0")}-01`);
+export const moneyMonthName = (month: number) => MONTHS[month - 1] ?? "";
+/** `12 Jan` */
+export const moneyShortDay = (day: string) =>
+  `${Number(day.slice(8))} ${moneyMonthName(Number(day.slice(5, 7)))}`;
+/** `Tue 12 Jan` */
+export const moneyDayLabel = (day: string) =>
+  `${WEEKDAYS[healthWeekdayOf(day)]} ${moneyShortDay(day)}`;
 /** `Jan 2027` */
 export const moneyCycleLabel = (cycle: MoneyCycle) =>
   `${moneyMonthName(cycle.month)} ${cycle.year}`;
