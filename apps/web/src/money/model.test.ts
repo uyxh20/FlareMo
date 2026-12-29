@@ -46,7 +46,7 @@ describe("money amounts", () => {
   });
 
   it("shows whole kroner with thousands grouped", () => {
-    expect(moneyFormat(1_057_900)).toBe("10,579");
+    expect(moneyFormat(1_234_567)).toBe("12,346");
     expect(moneyFormat(5_050)).toBe("51");
     expect(moneyFormat(-20)).toBe("0");
     expect(moneyShort(3_000_000)).toBe("30k");
