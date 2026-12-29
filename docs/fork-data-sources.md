@@ -12,6 +12,7 @@ Now one registry lists every data source and says, for each consumer, `yes` (wit
 | search | Keyword index (FTS triggers) and semantic index (Vectorize, embedding outbox) | `packages/domain/src/semantic-search.ts`, `embedding-*.ts` |
 | cockpit | Tasks, the board, plans, task comments, the history archive | `packages/domain/src/planner/` (board, plans, comments, history-*), `apps/web/src/planner/` |
 | goals | Goals, week records, the weekly review and its prompts | `packages/domain/src/planner/goals.ts`, `review*.ts`, `apps/worker/src/routes/planner-goals-api.ts`, `planner-review-ai.ts` |
+| money | Spending, income, bills, targets, bank checks | `packages/domain/src/money/`, `apps/web/src/money/`, `docs/fork-money-tracker.md` |
 | account | Sign-in, sessions, keys, settings | `packages/domain/src/auth.ts`, `users.ts`, `settings.ts` |
 | integrations | Webhooks, notifications, push | `packages/domain/src/memos-user-*.ts`, `push.ts` |
 | ops | Export/import jobs, deploy and dev tooling | `packages/domain/src/data-tasks.ts`, `scripts/fork/` |
