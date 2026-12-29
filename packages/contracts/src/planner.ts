@@ -32,6 +32,8 @@ import {
 // weekly summary memo's format. None of these files imports this one back.
 // The health tracker add-on (docs/fork-health-tracker.md) rides the same way.
 export * from "./fork-health";
+// The money tracker's contracts (fork-owned, docs/fork-money-tracker.md).
+export * from "./fork-money";
 export * from "./planner-agent";
 export * from "./planner-board";
 export * from "./planner-flywheel";

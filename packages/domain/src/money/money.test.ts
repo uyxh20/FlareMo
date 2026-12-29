@@ -1,0 +1,379 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { NotFoundError, ValidationError } from "../errors";
+import {
+  type PlannerTestRuntime,
+  plannerTestRows,
+  plannerTestRun,
+  plannerTestRuntime,
+} from "../planner/test-support";
+import { moneyReadCycle, moneyReadYear } from "./read";
+import {
+  moneyCreateBill,
+  moneyCreateEntry,
+  moneyDeleteEntry,
+  moneyRestoreEntry,
+  moneySaveBankCheck,
+  moneySetBillPaid,
+  moneySetTarget,
+  moneyUpdateBill,
+  moneyUpdateEntry,
+} from "./write";
+
+// The money tracker against a real D1 (fork-owned add-on,
+// docs/fork-money-tracker.md). Every call passes its own "now"; all amounts are
+// invented.
+
+const at = (day: string, time = "10:00:00") => new Date(`${day}T${time}.000Z`);
+// Cycle "Nov 2026" runs 30 Oct to 29 Nov; "Oct 2026" runs 30 Sep to 29 Oct.
+const NOW = at("2026-11-10");
+const NOV = "2026-10-30";
+
+describe("money tracker", () => {
+  let rt: PlannerTestRuntime;
+  beforeAll(async () => {
+    rt = await plannerTestRuntime("flaremo-money");
+  });
+  afterAll(async () => {
+    await rt.dispose();
+  });
+  beforeEach(async () => {
+    await rt.database.batch(
+      [
+        "money_entry_event",
+        "money_entry",
+        "money_bill",
+        "money_bill_payment",
+        "money_target",
+        "money_bank_check",
+        "money_setting",
+      ].map((table) => rt.database.prepare(`DELETE FROM ${table}`)),
+    );
+  });
+
+  const spend = (
+    day: string,
+    amountOre: number,
+    now = NOW,
+    userId = rt.user.id,
+  ) =>
+    moneyCreateEntry(rt.db, {
+      userId,
+      day,
+      kind: "spend",
+      category: "splurge",
+      amountOre,
+      note: "",
+      now,
+    });
+  const earn = (day: string, amountOre: number, now = NOW) =>
+    moneyCreateEntry(rt.db, {
+      userId: rt.user.id,
+      day,
+      kind: "income",
+      category: null,
+      amountOre,
+      note: "",
+      now,
+    });
+  const cycle = (day?: string, now = NOW, userId = rt.user.id) =>
+    moneyReadCycle(rt.db, { userId, day, now });
+  const addBill = (name: string, amountOre: number, now = NOW) =>
+    moneyCreateBill(rt.db, { userId: rt.user.id, name, amountOre, now });
+  const pay = (billId: string, paid = true, now = NOW, cycleStart = NOV) =>
+    moneySetBillPaid(rt.db, {
+      userId: rt.user.id,
+      billId,
+      cycleStart,
+      paid,
+      now,
+    });
+  const bank = (day: string, amountOre: number, now = at(day, "18:00:00")) =>
+    moneySaveBankCheck(rt.db, {
+      userId: rt.user.id,
+      day,
+      amountOre,
+      now,
+    });
+
+  it("reads the current cycle and steps to the one before", async () => {
+    await spend("2026-10-29", 100);
+    await spend("2026-10-30", 250);
+    await earn("2026-11-01", 900);
+    const current = await cycle();
+    expect(current).toMatchObject({
+      today: "2026-11-10",
+      is_current: true,
+      cycle: { start: NOV, end: "2026-11-29", month: 11, year: 2026 },
+      prev_day: "2026-10-29",
+      next_day: null,
+      bank: null,
+    });
+    expect(current.totals).toMatchObject({
+      spent: { splurge: 250, groceries: 0, transport: 0 },
+      income: 900,
+    });
+    const before = await cycle(current.prev_day);
+    expect(before.is_current).toBe(false);
+    expect(before.next_day).toBe(NOV);
+    expect(before.totals.spent.splurge).toBe(100);
+    // A day in the future reads today's cycle.
+    expect((await cycle("2027-06-01")).cycle.start).toBe(NOV);
+  });
+
+  it("follows the owner's own start day", async () => {
+    await plannerTestRun(
+      rt.database,
+      "INSERT INTO money_setting (user_id, cycle_start_day) VALUES (?, 1)",
+      rt.user.id,
+    );
+    expect((await cycle()).cycle.start).toBe("2026-11-01");
+  });
+
+  it("refuses a bad entry", async () => {
+    await expect(spend("2026-11-11", 100)).rejects.toThrow(ValidationError);
+    await expect(spend("2026-02-30", 100)).rejects.toThrow(ValidationError);
+    await expect(spend("2026-11-01", 0)).rejects.toThrow(ValidationError);
+    await expect(spend("2026-11-01", 1.5)).rejects.toThrow(ValidationError);
+    await expect(spend("2026-11-01", 10_000_000_000)).rejects.toThrow(
+      ValidationError,
+    );
+    const base = {
+      userId: rt.user.id,
+      day: "2026-11-01",
+      amountOre: 100,
+      note: "",
+      now: NOW,
+    };
+    await expect(
+      moneyCreateEntry(rt.db, { ...base, kind: "spend", category: null }),
+    ).rejects.toThrow(ValidationError);
+    await expect(
+      moneyCreateEntry(rt.db, { ...base, kind: "income", category: "splurge" }),
+    ).rejects.toThrow(ValidationError);
+    await expect(
+      moneyCreateEntry(rt.db, {
+        ...base,
+        kind: "income",
+        category: null,
+        note: "x".repeat(61),
+      }),
+    ).rejects.toThrow(ValidationError);
+  });
+
+  it("edits, moves, removes and restores, keeping every step", async () => {
+    const entry = await spend("2026-11-02", 500);
+    const moved = await moneyUpdateEntry(rt.db, {
+      userId: rt.user.id,
+      id: entry.id,
+      patch: { day: "2026-11-03", kind: "income", note: " found " },
+      now: NOW,
+    });
+    expect(moved).toMatchObject({
+      day: "2026-11-03",
+      kind: "income",
+      category: null,
+      note: "found",
+    });
+    const owner = { userId: rt.user.id, id: entry.id, now: NOW };
+    await moneyDeleteEntry(rt.db, owner);
+    await moneyDeleteEntry(rt.db, owner);
+    expect((await cycle()).entries).toEqual([]);
+    await expect(
+      moneyUpdateEntry(rt.db, { ...owner, patch: { amountOre: 1 } }),
+    ).rejects.toThrow(NotFoundError);
+    await moneyRestoreEntry(rt.db, owner);
+    expect((await cycle()).entries).toEqual([moved]);
+    const events = await plannerTestRows<{
+      action: string;
+      after_json: string;
+    }>(
+      rt.database,
+      "SELECT action, after_json FROM money_entry_event ORDER BY rowid",
+    );
+    expect(events.map((event) => event.action)).toEqual([
+      "create",
+      "update",
+      "delete",
+      "restore",
+    ]);
+    expect(events[0]?.after_json).toContain('"amountOre":500');
+  });
+
+  it("never shows or changes another user's rows", async () => {
+    const entry = await spend("2026-11-02", 500);
+    const billId = await addBill("Invented bill", 4_000);
+    await moneySetTarget(rt.db, {
+      userId: rt.user.id,
+      key: "splurge",
+      amountOre: 9_000,
+      now: NOW,
+    });
+    await bank("2026-11-02", 1_000);
+    const theirs = { userId: rt.other.id, id: entry.id, now: NOW };
+    for (const call of [
+      () => moneyUpdateEntry(rt.db, { ...theirs, patch: { amountOre: 1 } }),
+      () => moneyDeleteEntry(rt.db, theirs),
+      () => moneyRestoreEntry(rt.db, theirs),
+      () => moneyUpdateBill(rt.db, { ...theirs, id: billId, amountOre: 1 }),
+      () =>
+        moneySetBillPaid(rt.db, {
+          userId: rt.other.id,
+          billId,
+          cycleStart: NOV,
+          paid: true,
+          now: NOW,
+        }),
+    ]) {
+      await expect(call()).rejects.toThrow(NotFoundError);
+    }
+    const other = await cycle(undefined, NOW, rt.other.id);
+    expect(other.entries).toEqual([]);
+    expect(other.bills).toEqual([]);
+    expect(other.targets.splurge).toBe(0);
+    expect(other.bank).toBeNull();
+    const year = await moneyReadYear(rt.db, { userId: rt.other.id, now: NOW });
+    expect(JSON.stringify(year)).not.toContain("Invented bill");
+  });
+
+  it("carries a target forward and leaves past cycles alone", async () => {
+    const set = (amountOre: number, now: Date) =>
+      moneySetTarget(rt.db, {
+        userId: rt.user.id,
+        key: "groceries",
+        amountOre,
+        now,
+      });
+    await set(1_000, at("2026-09-05"));
+    await set(2_000, NOW);
+    await set(3_000, NOW);
+    expect((await cycle("2026-08-01")).targets.groceries).toBe(0);
+    expect((await cycle("2026-09-05")).targets.groceries).toBe(1_000);
+    expect((await cycle("2026-10-05")).targets.groceries).toBe(1_000);
+    expect((await cycle()).targets.groceries).toBe(3_000);
+    expect((await cycle(undefined, at("2027-03-01"))).targets.groceries).toBe(
+      3_000,
+    );
+  });
+
+  it("keeps what a bill cost in the cycle it was paid", async () => {
+    const billId = await addBill("Invented rent", 4_000, at("2026-10-01"));
+    await pay(billId, true, at("2026-10-05"), "2026-09-30");
+    await moneyUpdateBill(rt.db, {
+      userId: rt.user.id,
+      id: billId,
+      amountOre: 5_000,
+      now: NOW,
+    });
+    expect((await cycle("2026-10-05")).bills).toMatchObject([
+      { amount_ore: 4_000, paid: true },
+    ]);
+    expect((await cycle()).bills).toMatchObject([
+      { amount_ore: 5_000, paid: false },
+    ]);
+
+    await pay(billId);
+    await pay(billId);
+    expect((await cycle()).totals).toMatchObject({
+      bills_paid: 5_000,
+      bills_total: 5_000,
+    });
+    // Correcting the amount corrects what this cycle paid, not the last one.
+    await moneyUpdateBill(rt.db, {
+      userId: rt.user.id,
+      id: billId,
+      amountOre: 5_500,
+      now: NOW,
+    });
+    expect((await cycle()).totals.bills_paid).toBe(5_500);
+    expect((await cycle("2026-10-05")).totals.bills_paid).toBe(4_000);
+
+    await pay(billId, false);
+    expect((await cycle()).totals.bills_paid).toBe(0);
+    // Unticked and replaced payments are kept.
+    const payments = await plannerTestRows(
+      rt.database,
+      "SELECT id FROM money_bill_payment",
+    );
+    expect(payments).toHaveLength(3);
+    await expect(pay(billId, true, NOW, "2026-09-30")).rejects.toThrow(
+      ValidationError,
+    );
+  });
+
+  it("drops a removed bill from now on, not from the past", async () => {
+    const billId = await addBill("Invented plan", 700, at("2026-10-01"));
+    await moneyUpdateBill(rt.db, {
+      userId: rt.user.id,
+      id: billId,
+      archived: true,
+      now: NOW,
+    });
+    expect((await cycle()).bills).toEqual([]);
+    expect((await cycle("2026-10-05")).bills).toMatchObject([
+      { id: billId, paid: false, archived: true },
+    ]);
+    await expect(pay(billId)).rejects.toThrow(ValidationError);
+  });
+
+  it("takes the first bank check as the baseline", async () => {
+    await bank("2026-11-01", 100_000);
+    expect((await cycle()).bank).toEqual({
+      day: "2026-11-01",
+      amount_ore: 100_000,
+      gap_ore: null,
+    });
+  });
+
+  it("compares a bank check with what the log predicts", async () => {
+    // Before the first check: already inside its balance.
+    await spend("2026-11-01", 9_999, at("2026-11-01", "08:00:00"));
+    await bank("2026-11-01", 100_000);
+    // The same day, after the check.
+    await spend("2026-11-01", 1_000, at("2026-11-01", "20:00:00"));
+    await earn("2026-11-03", 5_000);
+    await spend("2026-11-04", 2_000);
+    const billId = await addBill("Invented bill", 3_000, at("2026-11-04"));
+    await pay(billId, true, at("2026-11-04"));
+    // Two checks on one day: the later one wins.
+    await bank("2026-11-05", 1, at("2026-11-05", "09:00:00"));
+    await bank("2026-11-05", 98_500);
+    // Predicted 100000 - 1000 + 5000 - 2000 - 3000 = 99000.
+    expect((await cycle()).bank?.gap_ore).toBe(500);
+    // The forgotten purchase, logged afterwards, closes the gap.
+    await spend("2026-11-05", 500, at("2026-11-06"));
+    expect((await cycle()).bank?.gap_ore).toBe(0);
+    // Spending after the check's day is not part of it.
+    await spend("2026-11-06", 700);
+    expect((await cycle()).bank?.gap_ore).toBe(0);
+    expect((await cycle("2026-10-05")).bank).toBeNull();
+  });
+
+  it("sums the year by cycle, with future cycles empty", async () => {
+    await spend("2025-12-30", 100);
+    await spend("2026-11-02", 500);
+    const billId = await addBill("Invented bill", 300);
+    await pay(billId);
+    await moneySetTarget(rt.db, {
+      userId: rt.user.id,
+      key: "splurge",
+      amountOre: 800,
+      now: NOW,
+    });
+    const year = await moneyReadYear(rt.db, { userId: rt.user.id, now: NOW });
+    expect(year).toMatchObject({ year: 2026, current_year: 2026 });
+    expect(year.cycles).toHaveLength(12);
+    expect(year.cycles[0]?.totals.spent.splurge).toBe(100);
+    expect(year.cycles[0]?.targets.splurge).toBe(0);
+    expect(year.cycles[10]).toMatchObject({
+      future: false,
+      totals: { spent: { splurge: 500 }, bills_paid: 300 },
+      targets: { splurge: 800 },
+      paid_bills: [{ name: "Invented bill", amount_ore: 300 }],
+    });
+    expect(year.cycles[11]).toMatchObject({
+      future: true,
+      totals: { bills_total: 0 },
+      targets: { splurge: 0 },
+    });
+  });
+});
