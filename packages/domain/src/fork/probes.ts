@@ -300,6 +300,52 @@ export const PROBES: Record<string, Probe> = {
       IN_WEEK,
     );
   },
+  money_entry: async (p) => {
+    await plannerTestRun(
+      p.rt.database,
+      `INSERT INTO money_entry (id, user_id, day, kind, category, amount_ore, note, created_at, updated_at)
+       VALUES (?, ?, '2026-09-30', 'spend', 'splurge', 100, ?, ?, ?)`,
+      nextId("money"),
+      p.user.id,
+      p.marker,
+      IN_WEEK,
+      IN_WEEK,
+    );
+  },
+  money_bill: async (p) => {
+    await plannerTestRun(
+      p.rt.database,
+      `INSERT INTO money_bill (id, user_id, name, amount_ore, created_at, updated_at)
+       VALUES (?, ?, ?, 100, ?, ?)`,
+      nextId("money-bill"),
+      p.user.id,
+      p.marker,
+      IN_WEEK,
+      IN_WEEK,
+    );
+  },
+  // Payments and bank checks hold no words, so the marker is the bill or row id.
+  money_bill_payment: async (p) => {
+    await plannerTestRun(
+      p.rt.database,
+      `INSERT INTO money_bill_payment (id, user_id, bill_id, cycle_start, amount_ore, paid_at)
+       VALUES (?, ?, ?, '2026-09-30', 100, ?)`,
+      nextId("money-payment"),
+      p.user.id,
+      p.marker,
+      IN_WEEK,
+    );
+  },
+  money_bank_check: async (p) => {
+    await plannerTestRun(
+      p.rt.database,
+      `INSERT INTO money_bank_check (id, user_id, day, amount_ore, created_at)
+       VALUES (?, ?, '2026-09-30', 100, ?)`,
+      p.marker,
+      p.user.id,
+      IN_WEEK,
+    );
+  },
   planner_agent_proposal: async (p) => {
     await plannerTestRun(
       p.rt.database,
@@ -395,6 +441,10 @@ const EXTRA_RESET = [
   "memo_relations",
   "memo_tags",
   "memos",
+  "money_entry",
+  "money_bill",
+  "money_bill_payment",
+  "money_bank_check",
 ];
 
 /** Empties everything a probe can write; users stay. */

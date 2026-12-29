@@ -112,6 +112,15 @@ export const RESTORE_TABLES = [
   // Trackers the owner edits in the app (migrations/9011_planner_health_trackers.sql).
   "health_tracker",
   "health_tracker_event",
+  // Fork-owned money tracker tables (migrations/9021_planner_money.sql). No
+  // foreign keys, so any order restores; the events table is append-only history.
+  "money_entry",
+  "money_entry_event",
+  "money_bill",
+  "money_bill_payment",
+  "money_target",
+  "money_bank_check",
+  "money_setting",
 ];
 
 // Derived tables that must not be restored verbatim, because a stale copy

@@ -79,6 +79,13 @@ Generated from `packages/domain/src/fork/data-sources.ts`; the test fails when t
 | `planner_tuning` | agent | content | – | – | – | – | yes | yes | yes |
 | `planner_morning_line` | goals | content | – | – | – | – | – | yes | yes |
 | `planner_morning_day` | goals | bookkeeping | – | – | – | – | – | – | yes |
+| `money_entry` | money | content | **gap** | – | – | **gap** | **gap** | yes | yes |
+| `money_entry_event` | money | history | **gap** | – | – | **gap** | **gap** | yes | yes |
+| `money_bill` | money | content | **gap** | – | – | **gap** | **gap** | yes | yes |
+| `money_bill_payment` | money | content | **gap** | – | – | **gap** | **gap** | yes | yes |
+| `money_target` | money | bookkeeping | **gap** | – | – | **gap** | **gap** | yes | yes |
+| `money_bank_check` | money | content | **gap** | – | – | **gap** | **gap** | yes | yes |
+| `money_setting` | money | bookkeeping | – | – | – | – | – | – | yes |
 | `health_entry` | health | content | yes | – | – | **gap** | yes | yes | yes |
 | `health_entry_event` | health | history | – | – | – | – | – | yes | yes |
 | `health_target` | health | bookkeeping | – | – | – | – | – | – | yes |
@@ -99,6 +106,24 @@ Gaps (left out, and probably should not be):
 - `planner_goal` → search: goals are not searchable.
 - `planner_goal` → mcp: agents cannot read goals over MCP.
 - `planner_week` → mcp: agents cannot read week scores over MCP.
+- `money_entry` → lookBack: the weekly review does not read money data yet.
+- `money_entry` → mcp: agents cannot read money data over MCP.
+- `money_entry` → agent: the diary agent has no money tool yet.
+- `money_entry_event` → lookBack: the weekly review does not read money data yet.
+- `money_entry_event` → mcp: agents cannot read money data over MCP.
+- `money_entry_event` → agent: the diary agent has no money tool yet.
+- `money_bill` → lookBack: the weekly review does not read money data yet.
+- `money_bill` → mcp: agents cannot read money data over MCP.
+- `money_bill` → agent: the diary agent has no money tool yet.
+- `money_bill_payment` → lookBack: the weekly review does not read money data yet.
+- `money_bill_payment` → mcp: agents cannot read money data over MCP.
+- `money_bill_payment` → agent: the diary agent has no money tool yet.
+- `money_target` → lookBack: the weekly review does not read money data yet.
+- `money_target` → mcp: agents cannot read money data over MCP.
+- `money_target` → agent: the diary agent has no money tool yet.
+- `money_bank_check` → lookBack: the weekly review does not read money data yet.
+- `money_bank_check` → mcp: agents cannot read money data over MCP.
+- `money_bank_check` → agent: the diary agent has no money tool yet.
 - `health_entry` → mcp: agents cannot read health entries over MCP.
 
 <!-- data-sources:end -->

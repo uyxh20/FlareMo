@@ -19,9 +19,10 @@ import type { FlareMoEnv } from "../env";
 // When it runs: the Sunday cron fires at 10:00 and 11:00 UTC. The general
 // agent's prep takes the firing that is noon in Copenhagen; the backup takes
 // the other one, so the two never share an invocation's 50 D1 queries (free
-// plan) and a failed prep cannot skip the backup. The backup costs about 35
-// queries: two to find the owner, twelve upstream selects plus one per 500
-// entries for relations, and nineteen fork tables (fork/export.ts).
+// plan) and a failed prep cannot skip the backup. The backup costs two queries
+// to find the owner, six upstream selects plus one per 90 entries for
+// relations, and 27 fork tables (fork/export.ts): 42 at about 600 entries, so
+// near 1,300 entries it reaches the cap.
 //
 // A copy already saved for that date makes a repeat firing a no-op.
 

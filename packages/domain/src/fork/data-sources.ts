@@ -24,6 +24,7 @@ export const forkModules = {
   cockpit: "Planning cockpit (tasks, board, history)",
   goals: "Goals and weekly review",
   health: "Health tracker (training, breathwork, nights out)",
+  money: "Money tracker (spending, bills, income)",
   agent: "The general agent (Ask, its proposals, its sessions)",
   account: "Account, sign-in and settings",
   integrations: "Webhooks, notifications, push",
@@ -124,6 +125,22 @@ const UPSTREAM_SYSTEM = (
 const FORK_EXPORT = yes(
   "every row, in the export's fork section (fork/export.ts); import skips it",
 );
+
+/**
+ * The money tracker's tables: in the export and the backup. Nothing that reads
+ * the diary reads money in this version.
+ */
+function moneyUses(userExport: ForkUse): Record<ForkConsumer, ForkUse> {
+  return {
+    lookBack: gap("the weekly review does not read money data yet"),
+    lookForward: no("the goal check reads goals only"),
+    search: no("amounts and short descriptions are read on the Money page"),
+    mcp: gap("agents cannot read money data over MCP"),
+    agent: gap("the diary agent has no money tool yet"),
+    userExport,
+    backup: IN_BACKUP,
+  };
+}
 
 export const forkDataSources: readonly ForkDataSource[] = [
   // --- Diary --------------------------------------------------------------
@@ -896,6 +913,73 @@ export const forkDataSources: readonly ForkDataSource[] = [
     holds:
       "Each day the morning page was dismissed with Start the day, so the diary opens on it once a day",
     uses: plumbing("whether the morning page was dismissed today"),
+  },
+  // --- Money tracker -------------------------------------------------------
+  {
+    id: "money_entry",
+    table: "money_entry",
+    module: "money",
+    kind: "content",
+    owner: "fork",
+    holds:
+      "What the owner spent or received: day, category, amount and a short description",
+    uses: moneyUses(FORK_EXPORT),
+  },
+  {
+    id: "money_entry_event",
+    table: "money_entry_event",
+    module: "money",
+    kind: "history",
+    owner: "fork",
+    holds:
+      "Every create, edit, remove and restore of a money entry, append-only",
+    uses: moneyUses(FORK_EXPORT),
+  },
+  {
+    id: "money_bill",
+    table: "money_bill",
+    module: "money",
+    kind: "content",
+    owner: "fork",
+    holds: "The owner's recurring bills: name and amount",
+    uses: moneyUses(FORK_EXPORT),
+  },
+  {
+    id: "money_bill_payment",
+    table: "money_bill_payment",
+    module: "money",
+    kind: "content",
+    owner: "fork",
+    holds: "Which bills were paid in which pay cycle, and what was paid",
+    uses: moneyUses(FORK_EXPORT),
+  },
+  {
+    id: "money_target",
+    table: "money_target",
+    module: "money",
+    kind: "bookkeeping",
+    owner: "fork",
+    holds:
+      "Spending targets and expected income, from the cycle they were set in",
+    uses: moneyUses(FORK_EXPORT),
+  },
+  {
+    id: "money_bank_check",
+    table: "money_bank_check",
+    module: "money",
+    kind: "content",
+    owner: "fork",
+    holds: "Bank balances the owner typed in",
+    uses: moneyUses(FORK_EXPORT),
+  },
+  {
+    id: "money_setting",
+    table: "money_setting",
+    module: "money",
+    kind: "bookkeeping",
+    owner: "fork",
+    holds: "The day the owner's pay cycle starts on",
+    uses: plumbing("money tracker settings, no screen sets it yet"),
   },
   // --- Health tracker ------------------------------------------------------
   {

@@ -4,7 +4,7 @@
 // Upstream's export (import-export/export-data.ts, the small inline bundle, and
 // data-tasks.ts streamExportData, the large chunked export) only knows upstream
 // tables. Each calls forkExportSection once, through a one-line hook-in, so the
-// goals, reviews, task history, agent and health tables travel in the same file
+// goals, reviews, task history, agent, health and money tables travel in the same file
 // under the key `fork`.
 //
 // - Rows go out as stored, one array per table, only the owner's rows. Nothing
@@ -14,7 +14,7 @@
 //   of the fork tables comes from the D1 backup.
 // - Which tables are here is decided in data-sources.ts (userExport: yes for a
 //   fork table); export.test.ts fails when this list and the registry disagree.
-// - One query per table: 20 queries. The weekly backup runs the whole export in
+// - One query per table: 27 queries. The weekly backup runs the whole export in
 //   one cron invocation, which the free plan caps at 50 D1 queries.
 
 import type { FlareMoDb, UserRow } from "@flaremo/db";
@@ -22,6 +22,14 @@ import {
   healthEntry,
   healthEntryEvent,
 } from "@flaremo/db/src/schema/fork-health";
+import {
+  moneyBankCheck,
+  moneyBill,
+  moneyBillPayment,
+  moneyEntry,
+  moneyEntryEvent,
+  moneyTarget,
+} from "@flaremo/db/src/schema/fork-money";
 import {
   plannerAgentAction,
   plannerAgentChat,
@@ -74,6 +82,12 @@ export const FORK_EXPORT_TABLES = {
   planner_morning_line: plannerMorningLine,
   health_entry: healthEntry,
   health_entry_event: healthEntryEvent,
+  money_entry: moneyEntry,
+  money_entry_event: moneyEntryEvent,
+  money_bill: moneyBill,
+  money_bill_payment: moneyBillPayment,
+  money_target: moneyTarget,
+  money_bank_check: moneyBankCheck,
 } satisfies Record<string, OwnedTable>;
 
 export type ForkExportTable = keyof typeof FORK_EXPORT_TABLES;
