@@ -40,6 +40,9 @@ export const FORK_TEST_PATHS = [
   "apps/web/src/fork",
   "apps/worker/src/routes/planner-",
   "apps/worker/src/routes/health-api.test",
+  "packages/domain/src/money",
+  "apps/web/src/money",
+  "apps/worker/src/routes/money-api.test",
 ];
 
 export function pickDate(day = new Date()) {
