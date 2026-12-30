@@ -31,6 +31,7 @@ import {
   plannerWeekRange,
   plannerWeekStats,
   plannerWeeksByMonday,
+  plannerYearChoices,
   plannerYearMonths,
 } from "./goals-model";
 import { plannerGoalsStringsFor } from "./goals-strings";
@@ -614,5 +615,21 @@ describe("goals on the board", () => {
       done: 0,
       total: 0,
     });
+  });
+});
+
+describe("plannerYearChoices", () => {
+  it("shows last, this and next year so next year's goals can be set early", () => {
+    expect(plannerYearChoices(2026, 2026)).toEqual([2025, 2026, 2027]);
+    expect(plannerYearChoices(2027, 2026)).toEqual([2025, 2026, 2027]);
+  });
+
+  it("stretches to reach a year further out", () => {
+    expect(plannerYearChoices(2029, 2026)).toEqual([
+      2025, 2026, 2027, 2028, 2029,
+    ]);
+    expect(plannerYearChoices(2023, 2026)).toEqual([
+      2023, 2024, 2025, 2026, 2027,
+    ]);
   });
 });

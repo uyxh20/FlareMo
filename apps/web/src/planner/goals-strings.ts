@@ -85,6 +85,10 @@ export type PlannerGoalsStrings = {
     noGoalsSet: string;
     noGoal: string;
     summary: string;
+    /** The year switcher above the Goals page. */
+    years: string;
+    previousYear: string;
+    nextYear: string;
   };
 
   /** The Year map, the Goals page's year: objectives as columns, the year running down. */
@@ -453,6 +457,9 @@ const en: PlannerGoalsStrings = {
     noGoalsSet: "No goals set",
     noGoal: "No goal",
     summary: "Summary",
+    years: "Years",
+    previousYear: "Previous year",
+    nextYear: "Next year",
   },
 
   map: {
@@ -796,6 +803,9 @@ const zhCN: PlannerGoalsStrings = {
     noGoalsSet: "没有设目标",
     noGoal: "没有目标",
     summary: "总结",
+    years: "年份",
+    previousYear: "上一年",
+    nextYear: "下一年",
   },
 
   map: {

@@ -271,3 +271,67 @@ export function PlannerSectionTitle({
     </div>
   );
 }
+
+/**
+ * The row of years above the Goals page (fork change, 2026-12-30): last year,
+ * this year and next year, with arrows to go further. Picking one opens that
+ * year's goals, so next year's can be set by hand before it starts.
+ */
+export function PlannerYearSwitcher({
+  years,
+  selected,
+  thisYear,
+  strings,
+}: {
+  years: readonly number[];
+  selected: number;
+  thisYear: number;
+  strings: PlannerGoalsStrings;
+}) {
+  const arrow =
+    "inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground";
+  return (
+    <nav
+      aria-label={strings.goals.years}
+      className="flex items-center gap-1 text-sm"
+      data-testid="planner-goals-years"
+    >
+      <Link
+        aria-label={strings.goals.previousYear}
+        className={arrow}
+        search={{ year: selected - 1 }}
+        to="/goals"
+      >
+        ‹
+      </Link>
+      {years.map((year) => {
+        const current = year === selected;
+        return (
+          <Link
+            aria-current={current ? "page" : undefined}
+            className={cn(
+              "inline-flex h-7 items-center rounded-md px-2.5 tabular-nums",
+              current
+                ? "bg-brand-600/10 font-medium text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              year === thisYear && !current && "text-foreground",
+            )}
+            key={year}
+            search={{ year }}
+            to="/goals"
+          >
+            {strings.goals.year(year)}
+          </Link>
+        );
+      })}
+      <Link
+        aria-label={strings.goals.nextYear}
+        className={arrow}
+        search={{ year: selected + 1 }}
+        to="/goals"
+      >
+        ›
+      </Link>
+    </nav>
+  );
+}

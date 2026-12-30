@@ -40,6 +40,7 @@ import {
   plannerWeekRange,
   plannerWeekStats,
   plannerWeeksByMonday,
+  plannerYearChoices,
   plannerYearMonths,
 } from "./goals-model";
 import type { PlannerGoalsSearch } from "./goals-search";
@@ -59,6 +60,7 @@ import {
   PlannerGoalStatusBadge,
   PlannerSectionTitle,
   PlannerTile,
+  PlannerYearSwitcher,
 } from "./goals-ui";
 import { plannerQueryKeys } from "./query-keys";
 import { usePlannerToday } from "./use-planner-clock";
@@ -221,10 +223,18 @@ export function PlannerGoalsPage() {
         className="flex flex-col gap-7 py-2 pb-16"
         data-testid="planner-goals"
       >
-        <PlannerCrumbs
-          items={crumbsOf(place, strings)}
-          label={strings.goals.breadcrumb}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <PlannerCrumbs
+            items={crumbsOf(place, strings)}
+            label={strings.goals.breadcrumb}
+          />
+          <PlannerYearSwitcher
+            selected={place.year}
+            strings={strings}
+            thisYear={plannerIsoYearOf(today)}
+            years={plannerYearChoices(place.year, plannerIsoYearOf(today))}
+          />
+        </div>
         {content}
       </div>
       <PlannerGoalEditor target={editing} onClose={() => setEditing(null)} />

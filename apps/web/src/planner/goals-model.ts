@@ -319,3 +319,18 @@ export function plannerCellLines(
     goalCount ? strings.goals.goalCount(goalCount) : strings.goals.noGoalsSet,
   ];
 }
+
+/**
+ * The years the Goals page's year switcher shows: last year, this year and
+ * next year, stretched to reach the year on screen when it is further out.
+ */
+export function plannerYearChoices(
+  selected: number,
+  thisYear: number,
+): number[] {
+  const first = Math.min(selected, thisYear - 1);
+  const last = Math.max(selected, thisYear + 1);
+  const years: number[] = [];
+  for (let year = first; year <= last; year += 1) years.push(year);
+  return years;
+}

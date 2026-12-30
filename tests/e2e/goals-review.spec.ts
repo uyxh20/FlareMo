@@ -113,6 +113,25 @@ test("Goals opens on the timeline; the switch shows the grid and is remembered",
   await expect(timeline).toBeVisible();
 });
 
+test("the year switcher opens next year's goals", async ({ page }) => {
+  await page.goto("/goals?year=2026");
+  const years = page.getByTestId("planner-goals-years");
+  await expect(years).toBeVisible();
+  await expect(years.getByRole("link", { name: /^2026/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await years.getByRole("link", { name: /^2027/ }).click();
+  await expect(page).toHaveURL(/year=2027/);
+  await expect(years.getByRole("link", { name: /^2027/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await years.getByRole("link", { name: /Next year|下一年/ }).click();
+  await expect(page).toHaveURL(/year=2028/);
+  await expect(years.getByRole("link", { name: /^2028/ })).toBeVisible();
+});
+
 test("the sidebar links to Goals and the review", async ({ page }) => {
   await page.goto("/cockpit");
   await page.getByRole("link", { name: GOALS }).first().click();
