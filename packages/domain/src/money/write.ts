@@ -506,9 +506,9 @@ export async function moneySetBillPaid(
   const isCurrent = input.cycleStart === current.start;
   let cycle = current;
   if (!isCurrent) {
-    const startDay = await moneyCycleStartDay(db, input.userId);
+    const { startDay, starts } = await moneyCycleRules(db, input.userId);
     const past = healthIsDay(input.cycleStart)
-      ? moneyCycleOfDay(input.cycleStart, startDay)
+      ? moneyCycleOfDay(input.cycleStart, startDay, starts)
       : null;
     if (
       input.amountOre === undefined ||

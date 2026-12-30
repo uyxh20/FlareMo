@@ -462,6 +462,28 @@ describe("money tracker", () => {
       "SELECT id FROM money_bill_payment",
     );
     expect(payments).toHaveLength(3);
+
+    // A past cycle whose first day was moved takes its new first day only.
+    await moneySetCycleStart(rt.db, {
+      userId: rt.user.id,
+      year: 2026,
+      month: 9,
+      start: "2026-08-25",
+      now: NOW,
+    });
+    const other = await addBill("Invented phone", 100);
+    const backOther = (cycleStart: string) =>
+      moneySetBillPaid(rt.db, {
+        userId: rt.user.id,
+        billId: other,
+        cycleStart,
+        paid: true,
+        amountOre: 120,
+        now: NOW,
+      });
+    await expect(backOther("2026-08-30")).rejects.toThrow(ValidationError);
+    await backOther("2026-08-25");
+    expect((await cycle("2026-08-26")).totals.bills_paid).toBe(120);
   });
 
   it("drops a removed bill from now on, not from the past", async () => {
