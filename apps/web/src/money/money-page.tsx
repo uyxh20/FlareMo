@@ -46,17 +46,24 @@ function Figures({ figures }: { figures: Figure[] }) {
   );
   return (
     <div className="flex justify-between gap-3">
-      {figures.map(({ id, value, unit, over, main }) => {
+      {figures.map(({ id, value, unit, over, main }, index) => {
+        // The number sets the width, so the gaps between the numbers are
+        // even; the last one and its unit end on the right margin.
+        const last = index > 0 && index === figures.length - 1;
         const figure = (
           <div
-            className={cn("flex flex-col gap-1", over && "text-destructive")}
+            className={cn(
+              "flex flex-col gap-1",
+              last && "items-end",
+              over && "text-destructive",
+            )}
             data-testid={`money-${id}`}
             key={id}
           >
             <span
               aria-hidden={value === null || undefined}
               className={cn(
-                "leading-none font-semibold tracking-tight whitespace-nowrap tabular-nums",
+                "leading-none font-semibold tracking-tight whitespace-nowrap proportional-nums",
                 long
                   ? "text-[1.375rem] @[34rem]:text-[2.375rem]"
                   : "text-[1.75rem] @[34rem]:text-5xl",
@@ -66,7 +73,8 @@ function Figures({ figures }: { figures: Figure[] }) {
             </span>
             <span
               className={cn(
-                "text-sm whitespace-nowrap @[34rem]:text-base",
+                "flex w-0 text-sm whitespace-nowrap @[34rem]:text-base",
+                last && "justify-end",
                 !over && value !== null && "text-muted-foreground",
               )}
             >
@@ -107,7 +115,7 @@ function Header({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center">
+        <div className="-ml-3.5 flex items-center">
           <Button
             aria-label={s.previous}
             className="size-11"
@@ -133,7 +141,7 @@ function Header({
             <ChevronRightIcon />
           </Button>
         </div>
-        <fieldset className="flex">
+        <fieldset className="-mr-3 flex">
           <legend className="sr-only">{s.view}</legend>
           {(["month", "year"] as const).map((value) => (
             <button

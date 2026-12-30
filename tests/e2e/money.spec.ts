@@ -37,7 +37,11 @@ test("money: targets, spending, income, a bill, the close and the year", async (
   await amount.press("Enter");
   await expect(hero).toContainText("1,580");
   await amount.fill("80");
-  await page.getByRole("radio", { name: "Transport" }).check({ force: true });
+  await page
+    .getByTestId("money-log")
+    .getByText("Transport", { exact: true })
+    .click();
+  await expect(page.getByRole("radio", { name: "Transport" })).toBeChecked();
   await page.getByLabel("Description").fill("Bus card");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(hero).toContainText("1,500");
@@ -57,10 +61,14 @@ test("money: targets, spending, income, a bill, the close and the year", async (
 
   // Income does not change what is left.
   await amount.fill("30000");
-  await page.getByRole("radio", { name: "Income" }).check({ force: true });
+  await page
+    .getByTestId("money-log")
+    .getByText("Income", { exact: true })
+    .click();
+  await expect(page.getByRole("radio", { name: "Income" })).toBeChecked();
   await page.getByLabel("Description").fill("Pay");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByText("+30,000").first()).toBeVisible();
+  await expect(page.getByLabel("Pay amount")).toHaveValue("30,000");
   await expect(hero).toContainText("1,500");
   await shot(page, "2-logged");
 
@@ -110,13 +118,13 @@ test("money: targets, spending, income, a bill, the close and the year", async (
   await expect(page.getByText("Bus card").first()).toBeVisible();
 
   // Next month is the table alone. (December has none after it.)
-  const next = page.getByRole("button", { name: "Next" });
+  const next = page.getByRole("button", { name: "Next", exact: true });
   if (await next.isEnabled()) {
     await next.click();
     await expect(page.getByTestId("money-days")).toContainText("days");
     await expect(page.getByTestId("money-log")).toHaveCount(0);
     await shot(page, "4-later");
-    await page.getByRole("button", { name: "Previous" }).click();
+    await page.getByRole("button", { name: "Previous", exact: true }).click();
   }
 
   // Year.

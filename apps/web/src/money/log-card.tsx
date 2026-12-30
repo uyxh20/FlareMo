@@ -166,7 +166,7 @@ export function MoneyLogForm({
           onChange={(event) => setNote(event.target.value)}
         />
         <button
-          className="h-11 border-b-2 border-foreground px-0.5 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-11 border-b-2 border-foreground font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
           type="submit"
         >
           {editing ? s.save : s.add}
@@ -177,7 +177,7 @@ export function MoneyLogForm({
         {CHOICES.map((value) => (
           <label
             className={cn(
-              "flex h-11 cursor-pointer items-center justify-center border-b-2 px-0.5 text-sm whitespace-nowrap has-focus-visible:ring-2 has-focus-visible:ring-ring @[30rem]:text-[15px]",
+              "flex h-11 cursor-pointer items-center justify-center border-b-2 text-sm whitespace-nowrap has-focus-visible:ring-2 has-focus-visible:ring-ring @[30rem]:text-[15px]",
               choice === value
                 ? "border-foreground font-semibold"
                 : "border-transparent text-muted-foreground hover:text-foreground",
