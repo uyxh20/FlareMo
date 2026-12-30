@@ -1264,6 +1264,7 @@
     <section id="money">
       <h2>Money tracker <span class="chip">fork</span></h2>
       <p><b>Live since 30 December 2026 (version #64).</b> A Money page where you log spending and income by hand and see what is left of the month's targets. No bank connection, no AI. A month is a pay cycle starting on the 30th, named after the month it ends in.</p>
+      <p><b>Month view rebuilt 30 December 2026:</b> one sheet (log form, a bar per day, the day's spends, then the Spent / Expected table), every amount lined up under Spent and every expected amount under Expected, a fourth category <i>Other</i>, and each cycle's dates can be set by hand (tap the dates under the month). "Target" is now called "Expected".</p>
       <figure>
         <div class="fig">
           <svg viewBox="0 0 900 150" role="img" aria-label="The Money page talks to the money API, which keeps entries with an append-only history, bills and their payments, targets and bank checks in D1. The backup and the personal export include them; the weekly review and the diary agent do not read them.">
@@ -1281,7 +1282,7 @@
             <text x="604" y="44" text-anchor="middle" class="t-b t-m">money_entry</text>
             <text x="604" y="62" text-anchor="middle" class="t-s t-m">+ money_entry_event</text>
             <text x="604" y="80" text-anchor="middle" class="t-s">bills · payments</text>
-            <text x="604" y="98" text-anchor="middle" class="t-s">targets · bank checks</text>
+            <text x="604" y="98" text-anchor="middle" class="t-s">targets · bank · cycle dates</text>
             <line x1="704" y1="68" x2="742" y2="68" class="a" marker-end="url(#ah)" />
 
             <rect x="746" y="40" width="140" height="56" rx="8" class="n n-soft" />
@@ -1291,7 +1292,7 @@
             <text x="20" y="138" class="t-s">Not read by the weekly review, the diary agent, MCP or search.</text>
           </svg>
         </div>
-        <figcaption>Migration <code>9021_planner_money.sql</code> (seven tables, amounts in whole øre). Targets carry forward; a paid bill keeps the amount paid in its cycle; every entry change is kept. Code: <code>packages/domain/src/money/</code>, <code>apps/web/src/money/</code>, <code>apps/worker/src/routes/money-api.ts</code>. Guide: <code>docs/fork-money-tracker.md</code>.</figcaption>
+        <figcaption>Migrations <code>9021_planner_money.sql</code> (seven tables, amounts in whole øre) and <code>9022_planner_money_cycle_start.sql</code> (a cycle's first day set by hand; bill ticks and expected amounts move with it). Expected amounts (targets) carry forward; a paid bill keeps the amount paid in its cycle; every entry change is kept. Code: <code>packages/domain/src/money/</code>, <code>apps/web/src/money/</code>, <code>apps/worker/src/routes/money-api.ts</code>. Guide: <code>docs/fork-money-tracker.md</code>.</figcaption>
       </figure>
     </section>
 
