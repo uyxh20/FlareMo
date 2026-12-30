@@ -6,7 +6,6 @@ import {
 } from "@flaremo/contracts";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { moneySetCycleStartRequest } from "./api";
 import { moneyShortDay } from "./model";
 import { moneyStrings as s } from "./strings";
@@ -16,6 +15,10 @@ import type { MoneyWrite } from "./use-money-write";
 // docs/fork-money-tracker.md). A new start moves this cycle's first day; a new
 // end moves the next cycle's first day to the day after. The server keeps every
 // cycle at least a day long and refuses the rest.
+
+// A date with no box, only a line under it.
+const DATE_FIELD =
+  "h-11 w-full min-w-0 rounded-none border-0 border-b-2 border-input bg-transparent p-0 text-base text-foreground outline-none focus:border-foreground";
 
 const nextName = (cycle: MoneyCycle) =>
   cycle.month === 12
@@ -39,20 +42,21 @@ export function MoneyCycleDates({
 
   if (!editing) {
     return (
-      <Button
-        className="h-10 self-start px-3.5 text-[15px]"
+      <button
+        className="min-h-11 self-start rounded text-left text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
         data-testid="money-dates"
         type="button"
-        variant="outline"
         onClick={() => {
           setStart(cycle.start);
           setEnd(cycle.end);
           setEditing(true);
         }}
       >
-        {moneyShortDay(cycle.start)} – {moneyShortDay(cycle.end)}
-        <span className="text-muted-foreground">· {s.days(days)}</span>
-      </Button>
+        <span className="underline decoration-muted-foreground/60 decoration-1 underline-offset-4">
+          {moneyShortDay(cycle.start)} – {moneyShortDay(cycle.end)}
+        </span>
+        <span className="text-muted-foreground"> · {s.days(days)}</span>
+      </button>
     );
   }
 
@@ -81,7 +85,7 @@ export function MoneyCycleDates({
 
   return (
     <form
-      className="grid grid-cols-2 items-end gap-2 @[30rem]:grid-cols-[1fr_1fr_auto_auto]"
+      className="grid min-w-0 grid-cols-2 items-end gap-3 @[30rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]"
       data-testid="money-dates-form"
       noValidate
       onKeyDown={(event) => {
@@ -90,12 +94,12 @@ export function MoneyCycleDates({
       onSubmit={submit}
     >
       <label
-        className="flex flex-col gap-1 text-sm text-muted-foreground"
+        className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground"
         htmlFor="money-dates-start"
       >
         {s.start}
-        <Input
-          className="h-11 text-foreground"
+        <input
+          className={DATE_FIELD}
           id="money-dates-start"
           type="date"
           value={start}
@@ -103,12 +107,12 @@ export function MoneyCycleDates({
         />
       </label>
       <label
-        className="flex flex-col gap-1 text-sm text-muted-foreground"
+        className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground"
         htmlFor="money-dates-end"
       >
         {s.end}
-        <Input
-          className="h-11 text-foreground"
+        <input
+          className={DATE_FIELD}
           id="money-dates-end"
           type="date"
           value={end}
@@ -118,14 +122,13 @@ export function MoneyCycleDates({
       <Button className="h-11 px-5" disabled={!valid} type="submit">
         {s.save}
       </Button>
-      <Button
-        className="h-11 px-5"
+      <button
+        className="h-11 rounded px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         type="button"
-        variant="outline"
         onClick={() => setEditing(false)}
       >
         {s.cancel}
-      </Button>
+      </button>
     </form>
   );
 }

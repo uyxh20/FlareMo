@@ -8,6 +8,7 @@ import {
   moneyInputValue,
   moneyParseAmount,
   moneyShort,
+  moneySigned,
 } from "./model";
 
 describe("money amounts", () => {
@@ -72,5 +73,13 @@ describe("money days", () => {
     // 30 December 2026 is a Wednesday.
     expect(moneyFirstColumn(cycle)).toBe(3);
     expect(moneyDayLabel("2027-01-12")).toBe("Tue 12 Jan");
+  });
+});
+
+describe("moneySigned", () => {
+  it("signs a change in whole kroner, with a real minus", () => {
+    expect(moneySigned(465_500)).toBe("+4,655");
+    expect(moneySigned(-534_500)).toBe("\u22125,345");
+    expect(moneySigned(-40)).toBe("+0");
   });
 });

@@ -175,7 +175,7 @@ export function MoneyBills({
               ) : (
                 <MoneyAmountField
                   className="w-full"
-                  label={s.billAmount(bill.name)}
+                  label={s.amountOf(bill.name)}
                   min={1}
                   value={bill.amount_ore}
                   onSave={(ore) =>

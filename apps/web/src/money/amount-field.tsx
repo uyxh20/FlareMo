@@ -15,6 +15,7 @@ export function MoneyAmountField({
   min = 0,
   onSave,
   className,
+  inline,
 }: {
   /** Øre; null shows an empty field. */
   value: number | null;
@@ -24,6 +25,12 @@ export function MoneyAmountField({
   min?: number;
   onSave: (ore: number) => Promise<unknown>;
   className?: string;
+  /**
+   * Reads as plain text until hovered or focused, and an amount left as it was
+   * sends nothing. (Elsewhere the same figure typed again is a new save: a
+   * bank balance that has not moved.)
+   */
+  inline?: boolean;
 }) {
   // What the owner typed, kept until the save has come back.
   const [draft, setDraft] = useState<string | null>(null);
@@ -31,7 +38,11 @@ export function MoneyAmountField({
   const commit = async () => {
     if (draft === null) return;
     const ore = moneyParseAmount(draft);
-    if (ore === null || ore < min) {
+    const same =
+      inline &&
+      value !== null &&
+      (ore === value || draft.trim() === moneyFormat(value));
+    if (ore === null || ore < min || same) {
       setDraft(null);
       return;
     }
@@ -46,7 +57,12 @@ export function MoneyAmountField({
     <Input
       aria-label={label}
       autoComplete="off"
-      className={cn("h-10 text-right tabular-nums", className)}
+      className={cn(
+        "h-10 text-right tabular-nums",
+        inline &&
+          "h-9 rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 font-semibold shadow-none hover:border-border focus-visible:border-foreground focus-visible:ring-0 md:text-[15px] dark:bg-transparent",
+        className,
+      )}
       id={id}
       inputMode="decimal"
       value={draft ?? (value === null ? "" : moneyFormat(value))}

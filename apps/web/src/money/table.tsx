@@ -20,8 +20,8 @@ export function MoneyTable({
   children,
 }: {
   title?: ReactNode;
-  spentLabel: string;
-  targetLabel: string;
+  spentLabel?: string;
+  targetLabel?: string;
   children: ReactNode;
 }) {
   return (
@@ -52,22 +52,25 @@ export function MoneyLine({
   onClick,
   current,
   className,
+  amountOutside,
 }: {
   first: ReactNode;
   second?: ReactNode;
   amount?: ReactNode;
+  /** The amount is a control of its own, so the row's button stops before it. */
+  amountOutside?: boolean;
   last?: ReactNode;
   onClick?: () => void;
   current?: boolean;
   className?: string;
 }) {
-  const cells = (
+  const labels = (
     <>
       <span className="min-w-0 truncate pl-6 text-left">{first}</span>
       <span className="min-w-0 truncate text-left">{second}</span>
-      <span className="text-right tabular-nums">{amount}</span>
     </>
   );
+  const sum = <span className="text-right tabular-nums">{amount}</span>;
   return (
     <div
       className={cn(
@@ -79,15 +82,20 @@ export function MoneyLine({
     >
       {onClick ? (
         <button
-          className="col-span-3 grid grid-cols-subgrid items-center rounded outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
+          className={cn(
+            "grid grid-cols-subgrid items-center self-stretch rounded outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
+            amountOutside ? "col-span-2" : "col-span-3",
+          )}
           type="button"
           onClick={onClick}
         >
-          {cells}
+          {labels}
+          {amountOutside ? null : sum}
         </button>
       ) : (
-        cells
+        labels
       )}
+      {!onClick || amountOutside ? sum : null}
       <span className="flex justify-end">{last}</span>
     </div>
   );

@@ -4,7 +4,6 @@ import {
   type MoneyTargetKey,
   moneyCategories,
 } from "@flaremo/contracts";
-import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { MoneyAmountField } from "./amount-field";
@@ -12,82 +11,69 @@ import { moneySaveBankRequest, moneySetTargetRequest } from "./api";
 import { MoneyBills } from "./bills";
 import { MoneyDayBars } from "./day-bars";
 import { MoneyDayList, MoneyLogForm } from "./log-card";
-import { moneyFormat, moneyShortDay, moneySpentAll } from "./model";
+import {
+  moneyFormat,
+  moneyMonthName,
+  moneyShortDay,
+  moneySigned,
+} from "./model";
 import { moneyStrings as s } from "./strings";
 import { MONEY_COLUMNS, MoneyLine, MoneyRow, MoneyTable } from "./table";
 import type { MoneyWrite } from "./use-money-write";
 
 // One pay cycle as one sheet (fork-owned add-on, docs/fork-money-tracker.md):
 // the log form, a bar per day, the picked day's entries, then the Spent /
-// Expected table, income and the month end. Every amount sits in the same two
-// columns. On a past cycle only entries can change.
+// Expected table, income and the month close. Every amount sits in the same two
+// columns. On a past cycle only entries can change; a future one is the table
+// alone, with nothing to change.
 
-function MonthEnd({
+function MonthClose({
   data,
   write,
 }: {
   data: MoneyCycleResponse;
   write: MoneyWrite;
 }) {
-  const saved = data.totals.income - moneySpentAll(data.totals);
   // A balance from an earlier cycle is not shown as this one's.
   const bank =
     data.bank && data.bank.day >= data.cycle.start ? data.bank : null;
-  const gap = bank?.gap_ore ?? null;
-  // Within a krone is the same.
-  const matches = gap !== null && Math.abs(gap) <= 100;
+  const before = bank?.previous_close_ore ?? null;
+  const change =
+    bank && before !== null ? moneySigned(bank.amount_ore - before) : null;
+  const month = data.cycle.month === 1 ? 12 : data.cycle.month - 1;
   const row = cn(MONEY_COLUMNS, "min-h-13 border-t border-border/60 text-base");
   return (
-    <section>
-      <div className={row}>
-        <span className="col-span-2 truncate pl-6">
-          {saved < 0 ? s.downSoFar : s.savedSoFar}
-        </span>
-        <span
-          className={cn(
-            "text-right font-semibold tabular-nums",
-            saved < 0 && "text-destructive",
-          )}
-          data-testid="money-saved"
-        >
-          {moneyFormat(Math.abs(saved))}
-        </span>
-        <span />
-      </div>
+    <MoneyTable title={s.monthClose}>
       <div className={row}>
         <label className="col-span-3 truncate pl-6" htmlFor="money-bank">
-          {s.inTheBank}
+          {s.cashAtClose}
         </label>
         <MoneyAmountField
           className="w-full"
           id="money-bank"
-          label={s.inTheBank}
+          label={s.cashAtClose}
           value={bank?.amount_ore ?? null}
           onSave={(ore) => write(() => moneySaveBankRequest(data.today, ore))}
         />
       </div>
-      {gap !== null && (
+      {change !== null && (
         <div className={row}>
           <span className="col-span-2 truncate pl-6">
-            {matches ? s.matches : gap > 0 ? s.notLogged : s.extra}
+            {s.since(moneyMonthName(month))}
           </span>
           <span
             className={cn(
-              "flex justify-end font-semibold tabular-nums",
-              !matches && gap > 0 && "text-destructive",
+              "text-right font-semibold tabular-nums",
+              change.startsWith("\u2212") && "text-destructive",
             )}
-            data-testid="money-gap"
+            data-testid="money-since"
           >
-            {matches ? (
-              <CheckIcon aria-hidden="true" className="size-5" />
-            ) : (
-              moneyFormat(Math.abs(gap))
-            )}
+            {change}
           </span>
           <span />
         </div>
       )}
-    </section>
+    </MoneyTable>
   );
 }
 
@@ -152,31 +138,35 @@ export function MoneyMonthView({
 
   return (
     <div className="flex flex-col gap-6">
-      <MoneyLogForm
-        day={selected}
-        editing={editing}
-        write={write}
-        onEdit={setEditing}
-        onUndoId={setUndoId}
-      />
+      {!data.is_future && (
+        <>
+          <MoneyLogForm
+            day={selected}
+            editing={editing}
+            write={write}
+            onEdit={setEditing}
+            onUndoId={setUndoId}
+          />
 
-      <MoneyDayBars
-        cycle={cycle}
-        entries={entries}
-        selected={selected}
-        today={today}
-        onSelect={select}
-      />
+          <MoneyDayBars
+            cycle={cycle}
+            entries={entries}
+            selected={selected}
+            today={today}
+            onSelect={select}
+          />
 
-      <MoneyDayList
-        day={selected}
-        editing={editing}
-        entries={entries.filter((entry) => entry.day === selected)}
-        undoId={undoId}
-        write={write}
-        onEdit={setEditing}
-        onUndoId={setUndoId}
-      />
+          <MoneyDayList
+            day={selected}
+            editing={editing}
+            entries={entries.filter((entry) => entry.day === selected)}
+            undoId={undoId}
+            write={write}
+            onEdit={setEditing}
+            onUndoId={setUndoId}
+          />
+        </>
+      )}
 
       <div>
         <MoneyTable
@@ -239,7 +229,12 @@ export function MoneyMonthView({
           </MoneyRow>
         </MoneyTable>
 
-        {!readOnly && <MonthEnd data={data} write={write} />}
+        {!readOnly && (
+          <>
+            <div className="h-4" />
+            <MonthClose data={data} write={write} />
+          </>
+        )}
       </div>
     </div>
   );

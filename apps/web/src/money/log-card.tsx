@@ -6,8 +6,8 @@ import {
 import { XIcon } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { MoneyAmountField } from "./amount-field";
 import {
   moneyCreateEntryRequest,
   moneyDeleteEntryRequest,
@@ -33,6 +33,11 @@ const CHOICES = [...moneyCategories, "income"] as const;
 type Choice = (typeof CHOICES)[number];
 
 const choiceOf = (entry: MoneyEntryDto): Choice => entry.category ?? "income";
+
+// A field with no box: a line under it only while it has the focus. The line's
+// room is always there, so nothing jumps.
+const LINE_FIELD =
+  "h-11 w-full min-w-0 rounded-none border-0 border-b-2 border-transparent bg-transparent p-0 outline-none placeholder:text-muted-foreground focus:border-foreground aria-invalid:border-destructive focus:aria-invalid:border-destructive";
 
 export function MoneyLogForm({
   day,
@@ -108,6 +113,8 @@ export function MoneyLogForm({
     // Cleared at once, ready for the next one; given back if saving fails.
     clear();
     onUndoId(null);
+    // Ready for the next one; done here, in the tap, so a phone keeps its keys.
+    if (!id) amountRef.current?.focus();
     if (id) {
       loaded.current = null;
       onEdit(null);
@@ -126,17 +133,20 @@ export function MoneyLogForm({
 
   return (
     <form
-      className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-3.5"
+      className="flex min-w-0 flex-col gap-2"
       data-testid="money-log"
       noValidate
       onSubmit={submit}
     >
-      <div className="grid grid-cols-1 gap-2 @[30rem]:grid-cols-[9rem_minmax(0,1fr)_auto]">
-        <Input
+      <div className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)_auto] items-center gap-3 @[30rem]:grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_auto]">
+        <input
           aria-invalid={invalid || undefined}
           aria-label={s.amount}
           autoComplete="off"
-          className="h-12 text-xl font-semibold tabular-nums placeholder:font-normal md:text-xl"
+          className={cn(
+            LINE_FIELD,
+            "text-xl font-semibold tabular-nums placeholder:font-normal",
+          )}
           inputMode="decimal"
           placeholder={s.amountPlaceholder}
           ref={amountRef}
@@ -146,28 +156,31 @@ export function MoneyLogForm({
             setInvalid(false);
           }}
         />
-        <Input
+        <input
           aria-label={s.description}
           autoComplete="off"
-          className="h-12"
+          className={cn(LINE_FIELD, "truncate text-base")}
           maxLength={MONEY_NOTE_MAX}
           placeholder={s.description}
           value={note}
           onChange={(event) => setNote(event.target.value)}
         />
-        <Button className="h-12 px-6" type="submit">
+        <button
+          className="h-11 border-b-2 border-foreground px-0.5 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          type="submit"
+        >
           {editing ? s.save : s.add}
-        </Button>
+        </button>
       </div>
-      <fieldset className="flex flex-wrap gap-2">
+      <fieldset className="flex min-w-0 justify-between @[30rem]:justify-start @[30rem]:gap-x-[1.125rem]">
         <legend className="sr-only">{s.category}</legend>
         {CHOICES.map((value) => (
           <label
             className={cn(
-              "flex h-10 cursor-pointer items-center justify-center rounded-lg border px-4 text-[15px] whitespace-nowrap has-focus-visible:ring-3 has-focus-visible:ring-ring/40",
+              "flex h-11 cursor-pointer items-center justify-center border-b-2 px-0.5 text-sm whitespace-nowrap has-focus-visible:ring-2 has-focus-visible:ring-ring @[30rem]:text-[15px]",
               choice === value
-                ? "border-foreground font-semibold ring-1 ring-foreground"
-                : "border-border hover:bg-muted",
+                ? "border-foreground font-semibold"
+                : "border-transparent text-muted-foreground hover:text-foreground",
             )}
             key={value}
           >
@@ -187,7 +200,10 @@ export function MoneyLogForm({
   );
 }
 
-/** The selected day's entries; tap one to edit it in the form. */
+/**
+ * The selected day's entries. An amount is edited where it stands; tap the rest
+ * of the line to edit the entry in the form.
+ */
 export function MoneyDayList({
   day,
   entries,
@@ -213,6 +229,20 @@ export function MoneyDayList({
       onUndoId(entry.id);
     }
   };
+  const changeAmount = (entry: MoneyEntryDto, amountOre: number) => {
+    // The form holds the old amount: saving it would put that back.
+    if (editing?.id === entry.id) onEdit(null);
+    onUndoId(null);
+    return write(() =>
+      moneyUpdateEntryRequest(entry.id, {
+        day: entry.day,
+        kind: entry.kind,
+        category: entry.category,
+        amount_ore: amountOre,
+        note: entry.note,
+      }),
+    );
+  };
   const spent = entries
     .filter((entry) => entry.kind === "spend")
     .reduce((sum, entry) => sum + entry.amount_ore, 0);
@@ -232,11 +262,22 @@ export function MoneyDayList({
         return (
           <MoneyLine
             amount={
-              <span className="font-semibold">
+              <span className="flex items-center justify-end font-semibold">
                 {entry.kind === "income" ? "+" : ""}
-                {moneyFormat(entry.amount_ore)}
+                <MoneyAmountField
+                  className={cn(
+                    "min-w-0",
+                    entry.kind === "income" && "field-sizing-content w-auto",
+                  )}
+                  inline
+                  label={s.amountOf(name)}
+                  min={1}
+                  value={entry.amount_ore}
+                  onSave={(ore) => changeAmount(entry, ore)}
+                />
               </span>
             }
+            amountOutside
             current={editing?.id === entry.id}
             first={name}
             key={entry.id}

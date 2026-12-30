@@ -58,8 +58,9 @@ const CURRENT: MoneyCycleResponse = {
   today: "2027-01-12",
   cycle: { start: "2026-12-30", end: "2027-01-29", year: 2027, month: 1 },
   is_current: true,
+  is_future: false,
   prev_day: "2026-12-29",
-  next_day: null,
+  next_day: "2027-01-30",
   entries: [
     {
       id: "e1",
@@ -100,7 +101,12 @@ const CURRENT: MoneyCycleResponse = {
     bills_total: 30_000,
     income: 4_000_000,
   },
-  bank: { day: "2027-01-10", amount_ore: 900_000, gap_ore: 20_000 },
+  bank: {
+    day: "2027-01-10",
+    amount_ore: 900_000,
+    gap_ore: 20_000,
+    previous_close_ore: 434_500,
+  },
 };
 
 const PAST: MoneyCycleResponse = {
@@ -113,6 +119,23 @@ const PAST: MoneyCycleResponse = {
   totals: {
     spent: { splurge: 70_000, groceries: 0, transport: 0, other: 0 },
     bills_paid: 30_000,
+    bills_total: 30_000,
+    income: 0,
+  },
+  bank: null,
+};
+
+const FUTURE: MoneyCycleResponse = {
+  ...CURRENT,
+  cycle: { start: "2027-01-30", end: "2027-02-27", year: 2027, month: 2 },
+  is_current: false,
+  is_future: true,
+  prev_day: "2027-01-29",
+  next_day: "2027-02-28",
+  entries: [],
+  totals: {
+    spent: { splurge: 0, groceries: 0, transport: 0, other: 0 },
+    bills_paid: 0,
     bills_total: 30_000,
     income: 0,
   },
@@ -180,6 +203,8 @@ const button = (text: string) =>
     (element) => element.textContent === text,
   ) as HTMLButtonElement;
 const big = () => $('[data-testid="money-big"]').textContent;
+const figure = (name: "spent" | "left" | "days") =>
+  $(`[data-testid="money-${name}"]`)?.textContent;
 
 function type(input: HTMLInputElement, value: string) {
   act(() => {
@@ -207,7 +232,7 @@ describe("money page", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.mocked(moneyFetchCycle).mockImplementation(async (day) =>
-      day === "2026-12-29" ? PAST : CURRENT,
+      day === "2026-12-29" ? PAST : day === "2027-01-30" ? FUTURE : CURRENT,
     );
     vi.mocked(moneyFetchYear).mockResolvedValue(YEAR);
     await open();
@@ -217,11 +242,13 @@ describe("money page", () => {
     mounted.unmount();
   });
 
-  it("shows what is left of the expected spending, and a bar per day", () => {
+  it("shows spent, left and the days to go, and a bar per day", () => {
+    expect(figure("spent")).toBe("125spent");
     // 1,000 + 500 expected minus 125 spent; bills and income do not count.
-    expect(big()).toBe("1,375left · 17 days to go");
+    expect(big()).toBe("1,375left");
+    expect(figure("days")).toBe("17days to go");
     expect($('[data-testid="money-dates"]').textContent).toBe(
-      "30 Dec – 29 Jan· 31 days",
+      "30 Dec – 29 Jan · 31 days",
     );
     expect($("h2").textContent).toBe("Tue 12 Jan");
     expect($('[data-day="2027-01-12"]').getAttribute("aria-label")).toContain(
@@ -231,10 +258,124 @@ describe("money page", () => {
       "+40,000",
     );
     expect($<HTMLButtonElement>('[data-day="2027-01-13"]').disabled).toBe(true);
-    expect(byLabel<HTMLButtonElement>("Next").disabled).toBe(true);
-    expect($('[data-testid="money-saved"]').textContent).toBe("39,875");
-    expect($('[data-testid="money-gap"]').textContent).toBe("200");
-    expect(mounted.container.textContent).toContain("Not logged");
+    expect(byLabel<HTMLButtonElement>("Next").disabled).toBe(false);
+  });
+
+  it("says one day to go, then last day with no number", async () => {
+    for (const [today, text] of [
+      ["2027-01-28", "1day to go"],
+      ["2027-01-29", "\u00a0last day"],
+    ] as const) {
+      mounted.unmount();
+      vi.mocked(moneyFetchCycle).mockResolvedValue({ ...CURRENT, today });
+      await open();
+      expect(figure("days")).toBe(text);
+    }
+  });
+
+  it("says over when the expected spending is passed", async () => {
+    mounted.unmount();
+    vi.mocked(moneyFetchCycle).mockResolvedValue({
+      ...CURRENT,
+      targets: { ...CURRENT.targets, splurge: 0, groceries: 0 },
+    });
+    await open();
+    expect(big()).toBe("125over");
+  });
+
+  it("shows a later cycle as the table alone, read only", async () => {
+    await click(byLabel("Next"));
+    expect(moneyFetchCycle).toHaveBeenLastCalledWith("2027-01-30");
+    expect(big()).toBe("1,500left");
+    expect(figure("days")).toBe("29days");
+    expect(figure("spent")).toBeUndefined();
+    expect($('[data-testid="money-dates"]')).not.toBeNull();
+    expect($('[data-testid="money-log"]')).toBeNull();
+    expect($('[data-testid="money-day"]')).toBeNull();
+    expect($("[data-day]")).toBeNull();
+    expect(byLabel("Splurge expected")).toBeNull();
+    expect(byLabel("Cash at close")).toBeNull();
+    expect($('[data-row="splurge"] [data-target]').textContent).toBe("1,000");
+    await click($('[data-row="bills"] button[aria-expanded]'));
+    expect(
+      $<HTMLInputElement>('[data-row="bills"] input[type="checkbox"]').disabled,
+    ).toBe(true);
+    expect(byLabel("Invented bill amount")).toBeNull();
+    expect(byLabel("Add bill")).toBeNull();
+    expect(byLabel<HTMLButtonElement>("Next").disabled).toBe(false);
+  });
+
+  it("edits an amount where it stands, and puts it back when unreadable", async () => {
+    const field = byLabel("Invented snack amount");
+    expect(field.value).toBe("125");
+    for (const typed of ["lots", "", "0", "125", "125,00"]) {
+      type(field, typed);
+      await leave(field);
+      expect(field.value).toBe("125");
+    }
+    expect(moneyUpdateEntryRequest).not.toHaveBeenCalled();
+    await click(field);
+    expect(byLabel("Amount").value).toBe("");
+    type(field, "140,50");
+    await leave(field);
+    expect(moneyUpdateEntryRequest).toHaveBeenCalledWith("e1", {
+      day: "2027-01-12",
+      kind: "spend",
+      category: "splurge",
+      amount_ore: 14_050,
+      note: "Invented snack",
+    });
+  });
+
+  it("drops the form's edit when the same amount is changed in the list", async () => {
+    await click($('[data-testid="money-day"] button'));
+    const field = byLabel("Invented snack amount");
+    type(field, "90");
+    await leave(field);
+    expect(byLabel("Amount").value).toBe("");
+    expect(button("Add")).toBeDefined();
+  });
+
+  it("saves the cash at close and shows the change since last month", async () => {
+    // 9,000 now against 4,345 before this cycle.
+    expect($('[data-testid="money-since"]').textContent).toBe("+4,655");
+    expect(mounted.container.textContent).toContain("Since Dec");
+    const bank = byLabel("Cash at close");
+    type(bank, "8,500");
+    await leave(bank);
+    expect(moneySaveBankRequest).toHaveBeenCalledWith("2027-01-12", 850_000);
+
+    mounted.unmount();
+    vi.mocked(moneyFetchCycle).mockResolvedValue({
+      ...CURRENT,
+      bank: {
+        day: "2027-01-10",
+        amount_ore: 100_000,
+        gap_ore: null,
+        previous_close_ore: 634_500,
+      },
+    });
+    await open();
+    expect($('[data-testid="money-since"]').textContent).toBe("\u22125,345");
+    expect($('[data-testid="money-since"]').className).toContain(
+      "text-destructive",
+    );
+  });
+
+  it("shows neither an earlier cycle's balance nor a change from it", async () => {
+    mounted.unmount();
+    vi.mocked(moneyFetchCycle).mockResolvedValue({
+      ...CURRENT,
+      bank: {
+        day: "2026-12-29",
+        amount_ore: 100_000,
+        gap_ore: null,
+        previous_close_ore: 100_000,
+      },
+    });
+    await open();
+    expect(byLabel("Cash at close").value).toBe("");
+    expect($('[data-testid="money-since"]')).toBeNull();
   });
 
   it("adds an entry, then goes back to Splurge", async () => {
@@ -242,6 +383,7 @@ describe("money page", () => {
     await click($('input[value="groceries"]'));
     type(byLabel("Description"), "  Invented food ");
     await click(button("Add"));
+    expect(document.activeElement).toBe(byLabel("Amount"));
     expect(moneyCreateEntryRequest).toHaveBeenCalledWith({
       day: "2027-01-12",
       kind: "spend",
@@ -307,7 +449,7 @@ describe("money page", () => {
     expect(moneySetTargetRequest).toHaveBeenCalledWith("splurge", 200_000);
   });
 
-  it("pays, adds and removes bills, and saves the bank balance", async () => {
+  it("pays and adds bills", async () => {
     await click($('[data-row="bills"] button[aria-expanded]'));
     await click($('[data-row="bills"] input[type="checkbox"]'));
     expect(moneySetBillPaidRequest).toHaveBeenCalledWith(
@@ -326,22 +468,20 @@ describe("money page", () => {
       name: "Invented plan",
       amount_ore: 9_900,
     });
-    const bank = byLabel("In the bank");
-    type(bank, "8,500");
-    await leave(bank);
-    expect(moneySaveBankRequest).toHaveBeenCalledWith("2027-01-12", 850_000);
   });
 
   it("reads a past cycle, with only the log card open for changes", async () => {
     await click(byLabel("Previous"));
     expect(big()).toBe("1,000spent");
+    expect(figure("left")).toBeUndefined();
+    expect(figure("days")).toBeUndefined();
     expect(byLabel("Splurge expected")).toBeNull();
     await click($('[data-row="bills"] button[aria-expanded]'));
     expect(byLabel("Invented bill amount")).toBeNull();
     expect(
       $<HTMLInputElement>('[data-row="bills"] input[type="checkbox"]').disabled,
     ).toBe(true);
-    expect(mounted.container.textContent).not.toContain("Month end");
+    expect(mounted.container.textContent).not.toContain("Month close");
     expect($("h2").textContent).toBe("Tue 29 Dec");
     expect(button("Add")).toBeDefined();
   });
@@ -352,7 +492,7 @@ describe("money page", () => {
     expect($<HTMLButtonElement>('[data-month="2"]').disabled).toBe(true);
     expect(byLabel<HTMLButtonElement>("Next").disabled).toBe(true);
     await click($('[data-month="1"]'));
-    expect(big()).toBe("1,375left · 17 days to go");
+    expect(big()).toBe("1,375left");
   });
 
   it("logs Other, and lines its spends up under Spent", async () => {

@@ -23,57 +23,94 @@ import { useMoneyWrite } from "./use-money-write";
 import { MoneyYearView, moneyYearSpent } from "./year-view";
 
 // The Money page at /money (fork-owned add-on, docs/fork-money-tracker.md): one
-// pay cycle, or a year of them, under one big number.
+// pay cycle, or a year of them, under its big numbers.
+
+type Figure = {
+  id: "spent" | "left" | "days";
+  /** Null keeps the number's room empty: the unit says it all. */
+  value: string | null;
+  unit: string;
+  over?: boolean;
+  /** The figure the page is about. */
+  main?: boolean;
+};
+
+/**
+ * The big numbers in one row across the page, first flush left and last flush
+ * right, all one size. They step down together on a narrow page, and again when
+ * an amount is longer than six characters, so none wraps or clips.
+ */
+function Figures({ figures }: { figures: Figure[] }) {
+  const long = figures.some(
+    (figure) => figure.id !== "days" && (figure.value?.length ?? 0) > 6,
+  );
+  return (
+    <div className="flex justify-between gap-3">
+      {figures.map(({ id, value, unit, over, main }) => {
+        const figure = (
+          <div
+            className={cn("flex flex-col gap-1", over && "text-destructive")}
+            data-testid={`money-${id}`}
+            key={id}
+          >
+            <span
+              aria-hidden={value === null || undefined}
+              className={cn(
+                "leading-none font-semibold tracking-tight whitespace-nowrap tabular-nums",
+                long
+                  ? "text-[1.375rem] @[34rem]:text-[2.375rem]"
+                  : "text-[1.75rem] @[34rem]:text-5xl",
+              )}
+            >
+              {value ?? "\u00a0"}
+            </span>
+            <span
+              className={cn(
+                "text-sm whitespace-nowrap @[34rem]:text-base",
+                !over && value !== null && "text-muted-foreground",
+              )}
+            >
+              {unit}
+            </span>
+          </div>
+        );
+        return main ? (
+          <div data-testid="money-big" key={id} role="status">
+            {figure}
+          </div>
+        ) : (
+          figure
+        );
+      })}
+    </div>
+  );
+}
 
 function Header({
-  big,
-  unit,
-  over,
+  figures,
   label,
   view,
   onView,
   onPrevious,
   onNext,
   dates,
-  after,
 }: {
-  big: string;
-  unit: string;
+  figures: Figure[];
   /** The cycle's dates, under the stepper (month view). */
   dates?: ReactNode;
-  /** A short note after the unit, such as the days to go. */
-  after?: string;
-  over: boolean;
   label: string;
   view: "month" | "year";
   onView: (view: "month" | "year") => void;
   onPrevious: () => void;
   onNext: (() => void) | null;
 }) {
-  const number = (
-    <p
-      className={cn("flex items-baseline gap-2.5", over && "text-destructive")}
-      data-testid="money-big"
-      role="status"
-    >
-      <span className="text-6xl leading-none font-semibold tracking-tight tabular-nums">
-        {big}
-      </span>
-      <span className={cn("text-base", !over && "text-muted-foreground")}>
-        {unit}
-        {after ? (
-          <span className="text-muted-foreground"> · {after}</span>
-        ) : null}
-      </span>
-    </p>
-  );
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center">
           <Button
             aria-label={s.previous}
-            className="size-10"
+            className="size-11"
             size="icon"
             type="button"
             variant="ghost"
@@ -86,7 +123,7 @@ function Header({
           </span>
           <Button
             aria-label={s.next}
-            className="size-10"
+            className="size-11"
             disabled={!onNext}
             size="icon"
             type="button"
@@ -96,14 +133,16 @@ function Header({
             <ChevronRightIcon />
           </Button>
         </div>
-        <fieldset className="flex gap-0.5 rounded-xl bg-muted p-0.5">
+        <fieldset className="flex">
           <legend className="sr-only">{s.view}</legend>
           {(["month", "year"] as const).map((value) => (
             <button
               aria-pressed={view === value}
               className={cn(
-                "h-10 rounded-lg px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                view === value && "bg-card font-semibold ring-1 ring-border",
+                "min-h-11 rounded px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                view === value
+                  ? "font-semibold text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )}
               key={value}
               type="button"
@@ -115,7 +154,7 @@ function Header({
         </fieldset>
       </div>
       {dates}
-      {number}
+      <Figures figures={figures} />
     </div>
   );
 }
@@ -162,10 +201,15 @@ export function MoneyContent() {
     return (
       <>
         <Header
-          big={moneyFormat(moneyYearSpent(data))}
+          figures={[
+            {
+              id: "spent",
+              value: moneyFormat(moneyYearSpent(data)),
+              unit: s.spent,
+              main: true,
+            },
+          ]}
           label={String(data.year)}
-          over={false}
-          unit={s.spent}
           view={view}
           onNext={
             data.year < data.current_year ? () => setYear(data.year + 1) : null
@@ -190,24 +234,53 @@ export function MoneyContent() {
     cycle.targets.transport +
     cycle.targets.other -
     moneySpentOnCategories(cycle.totals);
-  const over = cycle.is_current && left < 0;
+  const over = left < 0;
+  const spent: Figure = {
+    id: "spent",
+    value: moneyFormat(moneySpentAll(cycle.totals)),
+    unit: s.spent,
+  };
+  const remaining: Figure = {
+    id: "left",
+    value: moneyFormat(Math.abs(left)),
+    unit: over ? s.over : s.left,
+    over,
+    main: true,
+  };
+  let figures: Figure[];
+  if (cycle.is_current) {
+    const toGo = healthDaysBetween(cycle.today, cycle.cycle.end);
+    figures = [
+      spent,
+      remaining,
+      {
+        id: "days",
+        value: toGo > 0 ? String(toGo) : null,
+        unit: toGo > 0 ? s.daysToGo(toGo) : s.lastDay,
+      },
+    ];
+  } else if (cycle.is_future) {
+    const length = healthDaysBetween(cycle.cycle.start, cycle.cycle.end) + 1;
+    figures = [
+      remaining,
+      { id: "days", value: String(length), unit: s.daysUnit },
+    ];
+  } else {
+    figures = [{ ...spent, main: true }];
+  }
   return (
     <>
       <Header
-        big={moneyFormat(
-          cycle.is_current ? Math.abs(left) : moneySpentAll(cycle.totals),
-        )}
-        label={moneyCycleLabel(cycle.cycle)}
-        over={over}
-        after={
-          cycle.is_current
-            ? s.daysToGo(healthDaysBetween(cycle.today, cycle.cycle.end))
-            : undefined
-        }
         dates={
-          <MoneyCycleDates cycle={cycle.cycle} write={write} onMoved={setDay} />
+          <MoneyCycleDates
+            cycle={cycle.cycle}
+            key={cycle.cycle.start}
+            write={write}
+            onMoved={setDay}
+          />
         }
-        unit={cycle.is_current ? (over ? s.over : s.left) : s.spent}
+        figures={figures}
+        label={moneyCycleLabel(cycle.cycle)}
         view={view}
         onNext={
           cycle.next_day ? () => setDay(cycle.next_day ?? undefined) : null

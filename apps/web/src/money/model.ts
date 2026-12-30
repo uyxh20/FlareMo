@@ -67,6 +67,12 @@ export function moneyFormat(ore: number): string {
   return kroner.format(Math.round(ore / 100) + 0);
 }
 
+/** A change in whole kroner with its sign: `+4,655`, `−5,345`. */
+export function moneySigned(ore: number): string {
+  const kr = Math.round(ore / 100);
+  return `${kr < 0 ? "\u2212" : "+"}${moneyFormat(Math.abs(kr) * 100)}`;
+}
+
 /** `40k` from `from` kroner up, else the whole number. */
 export function moneyShort(ore: number, from = 1000): string {
   return Math.abs(ore) >= from * 100
