@@ -106,8 +106,9 @@ describe("money tracker", () => {
       today: "2026-11-10",
       is_current: true,
       cycle: { start: NOV, end: "2026-11-29", month: 11, year: 2026 },
+      is_future: false,
       prev_day: "2026-10-29",
-      next_day: null,
+      next_day: "2026-11-30",
       bank: null,
     });
     expect(current.totals).toMatchObject({
@@ -118,8 +119,115 @@ describe("money tracker", () => {
     expect(before.is_current).toBe(false);
     expect(before.next_day).toBe(NOV);
     expect(before.totals.spent.splurge).toBe(100);
-    // A day in the future reads today's cycle.
-    expect((await cycle("2027-06-01")).cycle.start).toBe(NOV);
+  });
+
+  it("reads a later cycle as a plan, up to this year's December", async () => {
+    await spend("2026-11-02", 500);
+    const billId = await addBill("Invented rent", 4_000);
+    await pay(billId);
+    const gone = await addBill("Invented old plan", 700);
+    await moneyUpdateBill(rt.db, {
+      userId: rt.user.id,
+      id: gone,
+      archived: true,
+      now: NOW,
+    });
+    await moneySetTarget(rt.db, {
+      userId: rt.user.id,
+      key: "splurge",
+      amountOre: 9_000,
+      now: NOW,
+    });
+    await bank("2026-11-02", 1_000);
+    const next = await cycle("2026-12-05");
+    expect(next).toMatchObject({
+      is_current: false,
+      is_future: true,
+      cycle: { start: "2026-11-30", end: "2026-12-29", month: 12 },
+      prev_day: "2026-11-29",
+      // December is the last one.
+      next_day: null,
+      entries: [],
+      bank: null,
+      targets: { splurge: 9_000 },
+      bills: [{ id: billId, amount_ore: 4_000, paid: false }],
+    });
+    expect(next.bills).toHaveLength(1);
+    expect(next.totals).toEqual({
+      spent: { splurge: 0, groceries: 0, transport: 0, other: 0 },
+      bills_paid: 0,
+      bills_total: 4_000,
+      income: 0,
+    });
+    // Past the last allowed cycle reads it.
+    expect((await cycle("2027-06-01")).cycle).toEqual(next.cycle);
+  });
+
+  it("steps through later cycles to December and no further", async () => {
+    // 30 December is in "Jan 2027", so the plan runs to the end of "Dec 2027".
+    const now = at("2026-12-30");
+    let read = await cycle(undefined, now);
+    const names = [];
+    while (read.next_day) {
+      read = await cycle(read.next_day, now);
+      expect(read.is_future).toBe(true);
+      names.push(`${read.cycle.year}-${read.cycle.month}`);
+    }
+    expect(names).toHaveLength(11);
+    expect(names.at(-1)).toBe("2027-12");
+    expect((await cycle("2030-01-01", now)).cycle).toMatchObject({
+      year: 2027,
+      month: 12,
+      end: "2027-12-29",
+    });
+  });
+
+  it("moves the dates of a later cycle and of the one after it", async () => {
+    const setStart = (month: number, start: string) =>
+      moneySetCycleStart(rt.db, {
+        userId: rt.user.id,
+        year: 2027,
+        month,
+        start,
+        now: at("2026-12-30"),
+      });
+    const now = at("2026-12-30");
+    // The end first, as the page does: it is the next cycle's start.
+    await setStart(4, "2027-03-25");
+    await setStart(3, "2027-02-24");
+    expect((await cycle("2027-03-01", now)).cycle).toMatchObject({
+      start: "2027-02-24",
+      end: "2027-03-24",
+      month: 3,
+    });
+    // The end of December is the start of the next year's January.
+    await moneySetCycleStart(rt.db, {
+      userId: rt.user.id,
+      year: 2028,
+      month: 1,
+      start: "2027-12-20",
+      now,
+    });
+    expect((await cycle("2027-12-01", now)).cycle.end).toBe("2027-12-19");
+    await expect(setStart(3, "2027-01-20")).rejects.toThrow(ValidationError);
+    await expect(setStart(3, "2027-03-25")).rejects.toThrow(ValidationError);
+  });
+
+  it("gives the balance this cycle opened with", async () => {
+    await bank("2026-09-20", 50_000);
+    await bank("2026-10-29", 70_000, at("2026-10-29", "08:00:00"));
+    await bank("2026-10-29", 75_000);
+    expect((await cycle()).bank).toMatchObject({
+      day: "2026-10-29",
+      previous_close_ore: 75_000,
+    });
+    // A check on the first day belongs to this cycle, not to the one before.
+    await bank(NOV, 90_000);
+    await bank("2026-11-05", 98_000);
+    expect((await cycle()).bank).toMatchObject({
+      amount_ore: 98_000,
+      previous_close_ore: 75_000,
+    });
   });
 
   it("follows the owner's own start day", async () => {
@@ -507,6 +615,7 @@ describe("money tracker", () => {
       day: "2026-11-01",
       amount_ore: 100_000,
       gap_ore: null,
+      previous_close_ore: null,
     });
   });
 

@@ -96,8 +96,11 @@ function ownedRows(db: FlareMoDb, userId: string) {
   ]);
 }
 
-/** The latest check, compared with the latest one of an earlier day. */
-async function readBank(db: FlareMoDb, userId: string) {
+/**
+ * The latest check, compared with the latest one of an earlier day, and the
+ * balance the cycle starting on `cycleStart` opened with.
+ */
+async function readBank(db: FlareMoDb, userId: string, cycleStart: string) {
   const latestBefore = (day?: string) =>
     db
       .select()
@@ -113,7 +116,10 @@ async function readBank(db: FlareMoDb, userId: string) {
       .get();
   const latest = await latestBefore();
   if (!latest) return null;
-  const previous = await latestBefore(latest.day);
+  const [previous, close] = await Promise.all([
+    latestBefore(latest.day),
+    latestBefore(cycleStart),
+  ]);
   let gap: number | null = null;
   if (previous) {
     const [entries, payments] = await Promise.all([
@@ -131,33 +137,52 @@ async function readBank(db: FlareMoDb, userId: string) {
     ]);
     gap = moneyBankGap(previous, latest, entries, payments);
   }
-  return { day: latest.day, amount_ore: latest.amountOre, gap_ore: gap };
+  return {
+    day: latest.day,
+    amount_ore: latest.amountOre,
+    gap_ore: gap,
+    previous_close_ore: close?.amountOre ?? null,
+  };
 }
 
-/** The cycle `day` is in (today's when absent or in the future). */
+/**
+ * The cycle `day` is in (today's when absent). A later cycle can be read up to
+ * the one named December of the current cycle's year; a day past that reads it.
+ */
 export async function moneyReadCycle(
   db: FlareMoDb,
   input: { userId: string; day?: string; now?: Date },
 ): Promise<MoneyCycleResponse> {
   const today = moneyToday(input.now);
   const { startDay, starts } = await moneyCycleRules(db, input.userId);
-  const day = input.day && input.day < today ? input.day : today;
-  const cycle = moneyCycleOfDay(day, startDay, starts);
-  const isCurrent =
-    cycle.start === moneyCycleOfDay(today, startDay, starts).start;
+  const current = moneyCycleOfDay(today, startDay, starts);
+  const last = moneyCycleOfName(current.year, 12, startDay, starts);
+  const day = input.day ?? today;
+  const cycle = day > last.end ? last : moneyCycleOfDay(day, startDay, starts);
+  const isCurrent = cycle.start === current.start;
+  const isFuture = cycle.start > current.start;
   const [rows, [bills, payments, targets], bank] = await Promise.all([
-    liveEntries(db, input.userId, cycle.start, cycle.end),
+    isFuture ? [] : liveEntries(db, input.userId, cycle.start, cycle.end),
     ownedRows(db, input.userId),
-    isCurrent ? readBank(db, input.userId) : null,
+    isCurrent ? readBank(db, input.userId, cycle.start) : null,
   ]);
   const entries = rows.map(moneyEntryDto);
-  const cycleBills = moneyBillsFor(bills, payments, cycle, isCurrent);
+  // A future cycle lists the bills there are now, none of them paid.
+  const cycleBills = moneyBillsFor(
+    bills,
+    isFuture ? [] : payments,
+    cycle,
+    isCurrent || isFuture,
+  );
+  const isPast = !isCurrent && !isFuture;
   return {
     today,
     cycle,
     is_current: isCurrent,
+    is_future: isFuture,
     prev_day: healthAddDays(cycle.start, -1),
-    next_day: isCurrent ? null : healthAddDays(cycle.end, 1),
+    next_day:
+      isPast || cycle.start < last.start ? healthAddDays(cycle.end, 1) : null,
     entries,
     targets: moneyTargetsFor(targets, cycle),
     bills: cycleBills,

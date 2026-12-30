@@ -52,7 +52,10 @@ const billName = z.string().trim().min(1).max(MONEY_BILL_NAME_MAX);
 // --- Requests --------------------------------------------------------------
 
 export const moneyCycleQuerySchema = z.object({
-  /** Any day of the wanted cycle; today when absent. */
+  /**
+   * Any day of the wanted cycle; today when absent. A day after the December
+   * cycle of the current cycle's year reads that cycle.
+   */
   day: healthDaySchema.optional(),
 });
 
@@ -176,13 +179,21 @@ export const moneyBankSchema = z.object({
    * check: positive is not logged, negative is extra. Null for a first check.
    */
   gap_ore: z.number().int().nullable(),
+  /** The latest check dated before the current cycle's start, if any. */
+  previous_close_ore: z.number().int().nullable(),
 });
 
 export const moneyCycleResponseSchema = z.object({
   today: healthDaySchema,
   cycle: moneyCycleSchema,
   is_current: z.boolean(),
-  /** A day of the cycle before, and of the one after (null on the current). */
+  /** A cycle after the current one: a plan, with nothing logged. */
+  is_future: z.boolean(),
+  /**
+   * A day of the cycle before, and of the one after. Null on the last cycle
+   * that can be read: the one named December of the current cycle's year (the
+   * current one itself when that is December).
+   */
   prev_day: healthDaySchema,
   next_day: healthDaySchema.nullable(),
   entries: z.array(moneyEntryDtoSchema),

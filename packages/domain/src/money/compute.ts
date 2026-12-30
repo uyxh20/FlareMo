@@ -50,8 +50,8 @@ const localDay = (instant: string) => healthLocalMoment(instant).day;
 
 /**
  * The bills of one cycle. A bill paid in the cycle always shows, with the amount
- * paid then. An unpaid one shows while it exists: on the current cycle until it
- * is removed, on a past one if it was there for the whole end of it.
+ * paid then. An unpaid one shows while it exists: on the current cycle (and a
+ * later one, passed as current) until it is removed, on a past one if it was there for the whole end of it.
  */
 export function moneyBillsFor(
   bills: readonly MoneyBillRow[],
