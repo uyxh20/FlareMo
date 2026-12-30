@@ -1,6 +1,7 @@
+import { healthDaysBetween } from "@flaremo/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeftIcon, ChevronRightIcon, WalletIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { QueryErrorState } from "@/components/query-error-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,6 +9,7 @@ import { WorkspaceLayout } from "@/components/workspace/workspace-layout";
 import { WorkspacePageHeader } from "@/components/workspace/workspace-page-header";
 import { cn } from "@/lib/utils";
 import { moneyFetchCycle, moneyFetchYear } from "./api";
+import { MoneyCycleDates } from "./cycle-dates";
 import {
   moneyCycleLabel,
   moneyFormat,
@@ -32,9 +34,15 @@ function Header({
   onView,
   onPrevious,
   onNext,
+  dates,
+  after,
 }: {
   big: string;
   unit: string;
+  /** The cycle's dates, under the stepper (month view). */
+  dates?: ReactNode;
+  /** A short note after the unit, such as the days to go. */
+  after?: string;
   over: boolean;
   label: string;
   view: "month" | "year";
@@ -42,23 +50,25 @@ function Header({
   onPrevious: () => void;
   onNext: (() => void) | null;
 }) {
+  const number = (
+    <p
+      className={cn("flex items-baseline gap-2.5", over && "text-destructive")}
+      data-testid="money-big"
+      role="status"
+    >
+      <span className="text-6xl leading-none font-semibold tracking-tight tabular-nums">
+        {big}
+      </span>
+      <span className={cn("text-base", !over && "text-muted-foreground")}>
+        {unit}
+        {after ? (
+          <span className="text-muted-foreground"> · {after}</span>
+        ) : null}
+      </span>
+    </p>
+  );
   return (
-    <div className="flex flex-col-reverse gap-3 @[30rem]:flex-row @[30rem]:items-end @[30rem]:justify-between">
-      <p
-        className={cn(
-          "flex items-baseline gap-2.5",
-          over && "text-destructive",
-        )}
-        data-testid="money-big"
-        role="status"
-      >
-        <span className="text-6xl leading-none font-semibold tracking-tight tabular-nums">
-          {big}
-        </span>
-        <span className={cn("text-base", !over && "text-muted-foreground")}>
-          {unit}
-        </span>
-      </p>
+    <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center">
           <Button
@@ -104,6 +114,8 @@ function Header({
           ))}
         </fieldset>
       </div>
+      {dates}
+      {number}
     </div>
   );
 }
@@ -175,7 +187,8 @@ export function MoneyContent() {
   const left =
     cycle.targets.splurge +
     cycle.targets.groceries +
-    cycle.targets.transport -
+    cycle.targets.transport +
+    cycle.targets.other -
     moneySpentOnCategories(cycle.totals);
   const over = cycle.is_current && left < 0;
   return (
@@ -186,6 +199,14 @@ export function MoneyContent() {
         )}
         label={moneyCycleLabel(cycle.cycle)}
         over={over}
+        after={
+          cycle.is_current
+            ? s.daysToGo(healthDaysBetween(cycle.today, cycle.cycle.end))
+            : undefined
+        }
+        dates={
+          <MoneyCycleDates cycle={cycle.cycle} write={write} onMoved={setDay} />
+        }
         unit={cycle.is_current ? (over ? s.over : s.left) : s.spent}
         view={view}
         onNext={
@@ -225,7 +246,7 @@ export function MoneyPage() {
       )}
     >
       <div
-        className="@container flex flex-col gap-4 pt-2 pb-10"
+        className="@container mx-auto flex w-full max-w-[44rem] flex-col gap-5 pt-2 pb-10"
         data-testid="money-page"
       >
         <MoneyContent />

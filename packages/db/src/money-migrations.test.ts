@@ -11,6 +11,7 @@ import {
   moneyBankCheck,
   moneyBill,
   moneyBillPayment,
+  moneyCycleStart,
   moneyEntry,
   moneyEntryEvent,
   moneySetting,
@@ -18,7 +19,7 @@ import {
 } from "./schema/fork-money";
 import { applyFlaremoMigrations } from "./test-migrations";
 
-// migrations/9021_planner_money.sql against schema/fork-money.ts (fork-owned
+// migrations/9021_planner_money.sql and 9022_planner_money_cycle_start.sql against schema/fork-money.ts (fork-owned
 // money tracker, docs/fork-money-tracker.md): the two are written by hand, so
 // this fails when they drift apart. Same checks as health-migrations.test.ts.
 
@@ -78,6 +79,7 @@ const EXPECTED_INDEXES: Record<string, ExpectedIndex[]> = {
     },
   ],
   money_setting: [],
+  money_cycle_start: [],
 };
 
 const DRIZZLE_TABLES: Record<string, SQLiteTable> = {
@@ -88,6 +90,7 @@ const DRIZZLE_TABLES: Record<string, SQLiteTable> = {
   money_target: moneyTarget,
   money_bank_check: moneyBankCheck,
   money_setting: moneySetting,
+  money_cycle_start: moneyCycleStart,
 };
 
 const MONEY_TABLES = Object.keys(EXPECTED_INDEXES).sort();
@@ -124,7 +127,7 @@ describe("money migration", () => {
     await mf.dispose();
   });
 
-  it("creates the seven money tables", async () => {
+  it("creates the eight money tables", async () => {
     const tables = await rows<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'money%' ORDER BY name",
     );

@@ -3,33 +3,93 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { moneyBarRatio, moneyFormat } from "./model";
 
-// The "Spent / Target" table shared by the month and year views (fork-owned
-// add-on, docs/fork-money-tracker.md): a row per category with a bar, and a
-// breakdown under it when opened.
+// The Spent / Expected table shared by the month and year views (fork-owned
+// add-on, docs/fork-money-tracker.md): a row per category with a bar, and the
+// lines under it when opened. Every line on the page uses the same four
+// columns, so each amount sits under Spent and each expected one under
+// Expected.
 
-const COLUMNS =
-  "grid grid-cols-[minmax(0,1fr)_5rem_6.5rem] items-center gap-x-3 @[34rem]:grid-cols-[8rem_minmax(0,1fr)_5rem_6.5rem]";
+export const MONEY_COLUMNS =
+  "grid grid-cols-[minmax(0,1fr)_0px_5rem_6rem] items-center gap-x-3 @[34rem]:grid-cols-[9rem_minmax(0,1fr)_5.5rem_6.5rem]";
 
+/** The table's head: a title on the left, the two column names on the right. */
 export function MoneyTable({
+  title,
   spentLabel,
   targetLabel,
   children,
 }: {
+  title?: ReactNode;
   spentLabel: string;
   targetLabel: string;
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-border/60 bg-card px-4 py-3">
-      <div className={cn(COLUMNS, "text-xs text-muted-foreground")}>
-        <span className="hidden @[34rem]:block" />
-        <span className="hidden @[34rem]:block" />
-        <span aria-hidden="true" className="@[34rem]:hidden" />
+    <section>
+      <div
+        className={cn(MONEY_COLUMNS, "min-h-10 text-sm text-muted-foreground")}
+      >
+        <span className="col-span-2 truncate pl-6 text-base font-semibold text-foreground">
+          {title}
+        </span>
         <span className="text-right">{spentLabel}</span>
         <span className="pr-2.5 text-right">{targetLabel}</span>
       </div>
       {children}
     </section>
+  );
+}
+
+/**
+ * One line under a row, or of the day's list: a short label, a longer one, the
+ * amount under Spent and anything under Expected.
+ */
+export function MoneyLine({
+  first,
+  second,
+  amount,
+  last,
+  onClick,
+  current,
+  className,
+}: {
+  first: ReactNode;
+  second?: ReactNode;
+  amount?: ReactNode;
+  last?: ReactNode;
+  onClick?: () => void;
+  current?: boolean;
+  className?: string;
+}) {
+  const cells = (
+    <>
+      <span className="min-w-0 truncate pl-6 text-left">{first}</span>
+      <span className="min-w-0 truncate text-left">{second}</span>
+      <span className="text-right tabular-nums">{amount}</span>
+    </>
+  );
+  return (
+    <div
+      className={cn(
+        MONEY_COLUMNS,
+        "min-h-11 border-t border-border/60 text-[15px]",
+        current && "font-semibold",
+        className,
+      )}
+    >
+      {onClick ? (
+        <button
+          className="col-span-3 grid grid-cols-subgrid items-center rounded outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
+          type="button"
+          onClick={onClick}
+        >
+          {cells}
+        </button>
+      ) : (
+        cells
+      )}
+      <span className="flex justify-end">{last}</span>
+    </div>
   );
 }
 
@@ -55,16 +115,16 @@ export function MoneyRow({
   open?: boolean;
   /** Absent when there is nothing to open. */
   onToggle?: () => void;
-  /** The breakdown. */
+  /** The lines, MoneyLine each. */
   children?: ReactNode;
 }) {
   const expanded = Boolean(onToggle && open);
   return (
     <div data-row={id}>
-      <div className={cn(COLUMNS, "min-h-13")}>
+      <div className={cn(MONEY_COLUMNS, "min-h-13 border-t border-border/60")}>
         <button
           aria-expanded={onToggle ? expanded : undefined}
-          className="flex h-11 min-w-0 items-center gap-2 rounded text-left text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="flex h-11 min-w-0 items-center gap-2 rounded text-left text-base outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           disabled={!onToggle}
           type="button"
           onClick={onToggle}
@@ -81,10 +141,16 @@ export function MoneyRow({
         </button>
         <div
           aria-hidden="true"
-          className="hidden h-2 overflow-hidden rounded-full bg-muted @[34rem]:block"
+          className="invisible h-2 overflow-hidden rounded-full bg-muted @[34rem]:visible"
         >
           <div
-            className="h-full rounded-full bg-primary"
+            className={cn(
+              "h-full rounded-full bg-primary",
+              tone === "out" &&
+                target > 0 &&
+                spent > target &&
+                "bg-destructive",
+            )}
             style={{ width: `${moneyBarRatio(spent, target) * 100}%` }}
           />
         </div>
@@ -101,12 +167,12 @@ export function MoneyRow({
           {moneyFormat(spent)}
         </span>
         {targetCell ?? (
-          <span className="pr-2.5 text-right tabular-nums">
+          <span className="pr-2.5 text-right tabular-nums" data-target>
             {moneyFormat(target)}
           </span>
         )}
       </div>
-      {expanded && <div className="pb-2 pl-6">{children}</div>}
+      {expanded && <div>{children}</div>}
     </div>
   );
 }

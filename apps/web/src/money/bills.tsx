@@ -12,6 +12,7 @@ import {
 } from "./api";
 import { moneyFormat, moneyParseAmount } from "./model";
 import { moneyStrings as s } from "./strings";
+import { MONEY_COLUMNS } from "./table";
 import type { MoneyWrite } from "./use-money-write";
 
 // The bills of one cycle (fork-owned add-on, docs/fork-money-tracker.md): tick
@@ -28,7 +29,7 @@ function AddBill({ write }: { write: MoneyWrite }) {
     return (
       <Button
         aria-label={s.addBill}
-        className="size-10 text-muted-foreground"
+        className="ml-5 size-10 text-muted-foreground"
         size="icon"
         type="button"
         variant="ghost"
@@ -58,7 +59,7 @@ function AddBill({ write }: { write: MoneyWrite }) {
 
   return (
     <form
-      className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2"
+      className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 pl-6"
       noValidate
       onSubmit={submit}
       onKeyDown={(event) => {
@@ -120,60 +121,69 @@ export function MoneyBills({
           const paid = pending[bill.id] ?? bill.paid;
           return (
             <li
-              className="flex min-h-12 items-center gap-2 border-t border-border/60"
+              className={cn(
+                MONEY_COLUMNS,
+                "min-h-12 border-t border-border/60 text-[15px]",
+              )}
+              data-bill={bill.name}
               key={bill.id}
             >
-              <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3">
-                <input
-                  checked={paid}
-                  className="size-5 shrink-0 accent-primary"
-                  disabled={readOnly}
-                  type="checkbox"
-                  onChange={(event) => void tick(bill.id, event.target.checked)}
-                />
-                <span
-                  className={cn(
-                    "truncate text-sm",
-                    paid && "text-muted-foreground line-through",
-                  )}
-                >
-                  {bill.name}
-                </span>
-              </label>
+              <span className="col-span-2 flex min-w-0 items-center gap-1 pl-6">
+                <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3">
+                  <input
+                    checked={paid}
+                    className="size-5 shrink-0 accent-primary"
+                    disabled={readOnly}
+                    type="checkbox"
+                    onChange={(event) =>
+                      void tick(bill.id, event.target.checked)
+                    }
+                  />
+                  <span
+                    className={cn(
+                      "truncate",
+                      paid && "text-muted-foreground line-through",
+                    )}
+                  >
+                    {bill.name}
+                  </span>
+                </label>
+                {!readOnly && !paid && !bill.archived ? (
+                  <Button
+                    aria-label={s.removeNamed(bill.name)}
+                    className="size-9 shrink-0 text-muted-foreground hover:text-destructive"
+                    size="icon"
+                    type="button"
+                    variant="ghost"
+                    onClick={() =>
+                      void write(() =>
+                        moneyUpdateBillRequest(bill.id, { archived: true }),
+                      )
+                    }
+                  >
+                    <XIcon />
+                  </Button>
+                ) : null}
+              </span>
+              <span className="text-right tabular-nums" data-paid>
+                {paid ? moneyFormat(bill.amount_ore) : ""}
+              </span>
               {readOnly ? (
-                <span className="pr-2.5 text-sm tabular-nums">
+                <span className="pr-2.5 text-right tabular-nums">
                   {moneyFormat(bill.amount_ore)}
                 </span>
               ) : (
-                <>
-                  {!paid && !bill.archived ? (
-                    <Button
-                      aria-label={s.removeNamed(bill.name)}
-                      className="size-10 text-muted-foreground hover:text-destructive"
-                      size="icon"
-                      type="button"
-                      variant="ghost"
-                      onClick={() =>
-                        void write(() =>
-                          moneyUpdateBillRequest(bill.id, { archived: true }),
-                        )
-                      }
-                    >
-                      <XIcon />
-                    </Button>
-                  ) : null}
-                  <MoneyAmountField
-                    className="w-24 shrink-0 @[30rem]:w-26"
-                    label={s.billAmount(bill.name)}
-                    min={1}
-                    value={bill.amount_ore}
-                    onSave={(ore) =>
-                      write(() =>
-                        moneyUpdateBillRequest(bill.id, { amount_ore: ore }),
-                      )
-                    }
-                  />
-                </>
+                <MoneyAmountField
+                  className="w-full"
+                  label={s.billAmount(bill.name)}
+                  min={1}
+                  value={bill.amount_ore}
+                  onSave={(ore) =>
+                    write(() =>
+                      moneyUpdateBillRequest(bill.id, { amount_ore: ore }),
+                    )
+                  }
+                />
               )}
             </li>
           );

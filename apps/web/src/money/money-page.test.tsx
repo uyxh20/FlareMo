@@ -21,6 +21,7 @@ import {
   moneyRestoreEntryRequest,
   moneySaveBankRequest,
   moneySetBillPaidRequest,
+  moneySetCycleStartRequest,
   moneySetTargetRequest,
   moneyUpdateEntryRequest,
 } from "./api";
@@ -50,6 +51,7 @@ vi.mock("./api", () => ({
   moneyUpdateBillRequest: vi.fn(),
   moneySetBillPaidRequest: vi.fn(),
   moneySaveBankRequest: vi.fn(),
+  moneySetCycleStartRequest: vi.fn(),
 }));
 
 const CURRENT: MoneyCycleResponse = {
@@ -80,6 +82,7 @@ const CURRENT: MoneyCycleResponse = {
     splurge: 100_000,
     groceries: 50_000,
     transport: 0,
+    other: 0,
     income: 0,
   },
   bills: [
@@ -92,7 +95,7 @@ const CURRENT: MoneyCycleResponse = {
     },
   ],
   totals: {
-    spent: { splurge: 12_500, groceries: 0, transport: 0 },
+    spent: { splurge: 12_500, groceries: 0, transport: 0, other: 0 },
     bills_paid: 0,
     bills_total: 30_000,
     income: 4_000_000,
@@ -108,7 +111,7 @@ const PAST: MoneyCycleResponse = {
   next_day: "2026-12-30",
   entries: [],
   totals: {
-    spent: { splurge: 70_000, groceries: 0, transport: 0 },
+    spent: { splurge: 70_000, groceries: 0, transport: 0, other: 0 },
     bills_paid: 30_000,
     bills_total: 30_000,
     income: 0,
@@ -126,7 +129,7 @@ const yearCycle = (month: number): MoneyYearCycle => ({
     month === 1
       ? CURRENT.totals
       : {
-          spent: { splurge: 0, groceries: 0, transport: 0 },
+          spent: { splurge: 0, groceries: 0, transport: 0, other: 0 },
           bills_paid: 0,
           bills_total: 0,
           income: 0,
@@ -214,12 +217,19 @@ describe("money page", () => {
     mounted.unmount();
   });
 
-  it("shows what is left of the three targets, and the calendar", () => {
-    // 1,000 + 500 targets minus 125 spent; bills and income do not count.
-    expect(big()).toBe("1,375left");
+  it("shows what is left of the expected spending, and a bar per day", () => {
+    // 1,000 + 500 expected minus 125 spent; bills and income do not count.
+    expect(big()).toBe("1,375left · 17 days to go");
+    expect($('[data-testid="money-dates"]').textContent).toBe(
+      "30 Dec – 29 Jan· 31 days",
+    );
     expect($("h2").textContent).toBe("Tue 12 Jan");
-    expect($('[data-day="2027-01-12"]').textContent).toContain("125");
-    expect($('[data-day="2027-01-05"]').textContent).toContain("+40k");
+    expect($('[data-day="2027-01-12"]').getAttribute("aria-label")).toContain(
+      "125",
+    );
+    expect($('[data-day="2027-01-05"]').getAttribute("aria-label")).toContain(
+      "+40,000",
+    );
     expect($<HTMLButtonElement>('[data-day="2027-01-13"]').disabled).toBe(true);
     expect(byLabel<HTMLButtonElement>("Next").disabled).toBe(true);
     expect($('[data-testid="money-saved"]').textContent).toBe("39,875");
@@ -259,7 +269,7 @@ describe("money page", () => {
   });
 
   it("moves the entry being edited to the day tapped", async () => {
-    await click($("ul button"));
+    await click($('[data-testid="money-day"] button'));
     expect(byLabel("Amount").value).toBe("125");
     await click($('[data-day="2027-01-11"]'));
     expect(byLabel("Amount").value).toBe("125");
@@ -271,7 +281,7 @@ describe("money page", () => {
   });
 
   it("cancels an edit with Escape", async () => {
-    await click($("ul button"));
+    await click($('[data-testid="money-day"] button'));
     act(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
@@ -288,7 +298,7 @@ describe("money page", () => {
   });
 
   it("saves a typed target, and never an untouched one", async () => {
-    const field = byLabel("Splurge target");
+    const field = byLabel("Splurge expected");
     expect(field.value).toBe("1,000");
     await leave(field);
     expect(moneySetTargetRequest).not.toHaveBeenCalled();
@@ -298,6 +308,7 @@ describe("money page", () => {
   });
 
   it("pays, adds and removes bills, and saves the bank balance", async () => {
+    await click($('[data-row="bills"] button[aria-expanded]'));
     await click($('[data-row="bills"] input[type="checkbox"]'));
     expect(moneySetBillPaidRequest).toHaveBeenCalledWith(
       "b1",
@@ -324,7 +335,8 @@ describe("money page", () => {
   it("reads a past cycle, with only the log card open for changes", async () => {
     await click(byLabel("Previous"));
     expect(big()).toBe("1,000spent");
-    expect(byLabel("Splurge target")).toBeNull();
+    expect(byLabel("Splurge expected")).toBeNull();
+    await click($('[data-row="bills"] button[aria-expanded]'));
     expect(byLabel("Invented bill amount")).toBeNull();
     expect(
       $<HTMLInputElement>('[data-row="bills"] input[type="checkbox"]').disabled,
@@ -340,6 +352,47 @@ describe("money page", () => {
     expect($<HTMLButtonElement>('[data-month="2"]').disabled).toBe(true);
     expect(byLabel<HTMLButtonElement>("Next").disabled).toBe(true);
     await click($('[data-month="1"]'));
-    expect(big()).toBe("1,375left");
+    expect(big()).toBe("1,375left · 17 days to go");
+  });
+
+  it("logs Other, and lines its spends up under Spent", async () => {
+    type(byLabel("Amount"), "80");
+    await click($('input[value="other"]'));
+    await click(button("Add"));
+    expect(moneyCreateEntryRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "other", amount_ore: 8_000 }),
+    );
+    expect($('[data-row="other"]')).not.toBeNull();
+    await click($('[data-row="splurge"] button[aria-expanded]'));
+    expect($('[data-row="splurge"]').textContent).toContain("Invented snack");
+  });
+
+  it("sets the dates: a new end moves the next cycle's start", async () => {
+    await click($('[data-testid="money-dates"]'));
+    const [start, end] = Array.from(
+      mounted.container.querySelectorAll<HTMLInputElement>(
+        '[data-testid="money-dates-form"] input[type="date"]',
+      ),
+    );
+    expect(start?.value).toBe("2026-12-30");
+    if (!start || !end) throw new Error("No date fields");
+    type(end, "2027-01-24");
+    type(start, "2026-12-28");
+    await click(button("Save"));
+    expect(moneySetCycleStartRequest).toHaveBeenNthCalledWith(
+      1,
+      2027,
+      2,
+      "2027-01-25",
+    );
+    expect(moneySetCycleStartRequest).toHaveBeenNthCalledWith(
+      2,
+      2027,
+      1,
+      "2026-12-28",
+    );
+    expect($('[data-testid="money-dates-form"]')).toBeNull();
+    // The page stays on the moved cycle.
+    expect(moneyFetchCycle).toHaveBeenLastCalledWith("2026-12-28");
   });
 });

@@ -23,7 +23,7 @@ export const moneyEntry = sqliteTable(
     day: text("day").notNull(),
     kind: text("kind", { enum: ["spend", "income"] }).notNull(),
     category: text("category", {
-      enum: ["splurge", "groceries", "transport"],
+      enum: ["splurge", "groceries", "transport", "other"],
     }),
     amountOre: integer("amount_ore").notNull(),
     note: text("note").notNull().default(""),
@@ -96,7 +96,7 @@ export const moneyTarget = sqliteTable(
   {
     userId: text("user_id").notNull(),
     key: text("key", {
-      enum: ["splurge", "groceries", "transport", "income"],
+      enum: ["splurge", "groceries", "transport", "other", "income"],
     }).notNull(),
     effectiveFrom: text("effective_from").notNull(),
     amountOre: integer("amount_ore").notNull(),
@@ -133,3 +133,16 @@ export const moneySetting = sqliteTable("money_setting", {
   userId: text("user_id").primaryKey(),
   cycleStartDay: integer("cycle_start_day").notNull().default(30),
 });
+
+/** A first day set by hand for one cycle (migrations/9022_planner_money_cycle_start.sql). */
+export const moneyCycleStart = sqliteTable(
+  "money_cycle_start",
+  {
+    userId: text("user_id").notNull(),
+    /** The cycle's name: the month it ends in, `YYYY-MM`. */
+    cycle: text("cycle").notNull(),
+    start: text("start").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.cycle] })],
+);

@@ -1,6 +1,8 @@
 import {
+  healthDaysBetween,
   healthIsDay,
   MONEY_BILL_NAME_MAX,
+  MONEY_CYCLE_SHIFT_MAX_DAYS,
   MONEY_FIRST_DAY,
   MONEY_MAX_ORE,
   MONEY_NOTE_MAX,
@@ -20,6 +22,7 @@ import {
   moneyBankCheck,
   moneyBill,
   moneyBillPayment,
+  moneyCycleStart,
   moneyEntry,
   moneyEntryEvent,
   moneyTarget,
@@ -27,8 +30,14 @@ import {
 import { and, eq, gte, isNull, lte, max } from "drizzle-orm";
 import { NotFoundError, ValidationError } from "../errors";
 import { moneyEntryDto } from "./compute";
-import { moneyCycleOfDay } from "./cycle";
-import { moneyCycleStartDay } from "./read";
+import {
+  moneyCycleAfter,
+  moneyCycleName,
+  moneyCycleOfDay,
+  moneyCycleOfName,
+  moneyDefaultCycleOfName,
+} from "./cycle";
+import { moneyCycleRules } from "./read";
 
 // Writes of the money tracker (fork-owned add-on, docs/fork-money-tracker.md).
 // Every write is scoped to the signed-in user. An entry's write and its history
@@ -232,10 +241,94 @@ export async function moneyRestoreEntry(
 }
 
 async function currentCycle(db: FlareMoDb, input: At) {
-  return moneyCycleOfDay(
-    moneyToday(input.now),
-    await moneyCycleStartDay(db, input.userId),
-  );
+  const { startDay, starts } = await moneyCycleRules(db, input.userId);
+  return moneyCycleOfDay(moneyToday(input.now), startDay, starts);
+}
+
+/**
+ * Sets the first day of the cycle named `month` of `year`; the cycle before
+ * then ends the day before. Both keep at least one day, and the day stays
+ * within MONEY_CYCLE_SHIFT_MAX_DAYS of where the start day puts it. The bill
+ * payments and targets keyed by the old first day move with it, so they stay
+ * in their cycle.
+ */
+export async function moneySetCycleStart(
+  db: FlareMoDb,
+  input: At & { year: number; month: number; start: string },
+): Promise<void> {
+  if (
+    !Number.isInteger(input.year) ||
+    !Number.isInteger(input.month) ||
+    input.month < 1 ||
+    input.month > 12 ||
+    input.year < 2000 ||
+    input.year > 2100
+  ) {
+    throw new NotFoundError("Unknown cycle");
+  }
+  if (!healthIsDay(input.start) || input.start < MONEY_FIRST_DAY) {
+    throw new ValidationError("start must be a real YYYY-MM-DD date.");
+  }
+  const { startDay, starts } = await moneyCycleRules(db, input.userId);
+  const cycle = moneyCycleOfName(input.year, input.month, startDay, starts);
+  if (input.start === cycle.start) return;
+  const fallback = moneyDefaultCycleOfName(input.year, input.month, startDay);
+  if (
+    Math.abs(healthDaysBetween(fallback.start, input.start)) >
+    MONEY_CYCLE_SHIFT_MAX_DAYS
+  ) {
+    throw new ValidationError(
+      `A cycle can start at most ${MONEY_CYCLE_SHIFT_MAX_DAYS} days from the usual day.`,
+    );
+  }
+  const before = moneyCycleAfter(cycle, -1, startDay, starts);
+  if (input.start <= before.start || input.start > cycle.end) {
+    throw new ValidationError("Both this cycle and the one before need a day.");
+  }
+  const name = moneyCycleName(input.year, input.month);
+  const updatedAt = (input.now ?? new Date()).toISOString();
+  const writes = [
+    input.start === fallback.start
+      ? db
+          .delete(moneyCycleStart)
+          .where(
+            and(
+              eq(moneyCycleStart.userId, input.userId),
+              eq(moneyCycleStart.cycle, name),
+            ),
+          )
+      : db
+          .insert(moneyCycleStart)
+          .values({
+            userId: input.userId,
+            cycle: name,
+            start: input.start,
+            updatedAt,
+          })
+          .onConflictDoUpdate({
+            target: [moneyCycleStart.userId, moneyCycleStart.cycle],
+            set: { start: input.start, updatedAt },
+          }),
+    db
+      .update(moneyBillPayment)
+      .set({ cycleStart: input.start })
+      .where(
+        and(
+          eq(moneyBillPayment.userId, input.userId),
+          eq(moneyBillPayment.cycleStart, cycle.start),
+        ),
+      ),
+    db
+      .update(moneyTarget)
+      .set({ effectiveFrom: input.start, updatedAt })
+      .where(
+        and(
+          eq(moneyTarget.userId, input.userId),
+          eq(moneyTarget.effectiveFrom, cycle.start),
+        ),
+      ),
+  ];
+  await db.batch(writes as unknown as BatchItems);
 }
 
 /** Sets a target from the current cycle on; past cycles keep theirs. */

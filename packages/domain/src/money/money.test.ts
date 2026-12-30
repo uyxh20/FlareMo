@@ -14,6 +14,7 @@ import {
   moneyRestoreEntry,
   moneySaveBankCheck,
   moneySetBillPaid,
+  moneySetCycleStart,
   moneySetTarget,
   moneyUpdateBill,
   moneyUpdateEntry,
@@ -46,6 +47,7 @@ describe("money tracker", () => {
         "money_target",
         "money_bank_check",
         "money_setting",
+        "money_cycle_start",
       ].map((table) => rt.database.prepare(`DELETE FROM ${table}`)),
     );
   });
@@ -127,6 +129,104 @@ describe("money tracker", () => {
       rt.user.id,
     );
     expect((await cycle()).cycle.start).toBe("2026-11-01");
+  });
+
+  it("moves a cycle's first day, and its bills and targets with it", async () => {
+    const id = await addBill("Rent", 6000);
+    await pay(id);
+    await moneySetTarget(rt.db, {
+      userId: rt.user.id,
+      key: "splurge",
+      amountOre: 5000,
+      now: NOW,
+    });
+    await spend("2026-10-31", 100);
+    await spend("2026-11-02", 200);
+    const setStart = (start: string, year = 2026, month = 11) =>
+      moneySetCycleStart(rt.db, {
+        userId: rt.user.id,
+        year,
+        month,
+        start,
+        now: NOW,
+      });
+    await setStart("2026-11-01");
+    const moved = await cycle();
+    expect(moved.cycle).toMatchObject({
+      start: "2026-11-01",
+      end: "2026-11-29",
+      month: 11,
+    });
+    expect(moved.totals.spent.splurge).toBe(200);
+    expect(moved.totals.bills_paid).toBe(6000);
+    expect(moved.targets.splurge).toBe(5000);
+    // The cycle before now ends the day before, and keeps its own target.
+    const before = await cycle("2026-10-31");
+    expect(before.cycle).toMatchObject({
+      start: "2026-09-30",
+      end: "2026-10-31",
+    });
+    expect(before.totals.spent.splurge).toBe(100);
+    expect(before.targets.splurge).toBe(0);
+    expect(before.totals.bills_paid).toBe(0);
+    // Ticking still works on the moved cycle.
+    await pay(id, false, NOW, "2026-11-01");
+    expect((await cycle()).totals.bills_paid).toBe(0);
+    // Moving it earlier, and back to the usual day.
+    await setStart("2026-10-25");
+    expect((await cycle()).cycle.start).toBe("2026-10-25");
+    expect((await cycle("2026-10-24")).cycle.end).toBe("2026-10-24");
+    await setStart(NOV);
+    expect((await cycle()).cycle.start).toBe(NOV);
+    expect(
+      await plannerTestRows(rt.database, "SELECT * FROM money_cycle_start"),
+    ).toEqual([]);
+    expect((await cycle()).targets.splurge).toBe(5000);
+    // The year view follows too.
+    await setStart("2026-11-03");
+    const year = await moneyReadYear(rt.db, { userId: rt.user.id, now: NOW });
+    expect(year.cycles[9]).toMatchObject({
+      start: "2026-09-30",
+      end: "2026-11-02",
+    });
+    expect(year.cycles[10]).toMatchObject({
+      start: "2026-11-03",
+      end: "2026-11-29",
+    });
+  });
+
+  it("refuses a cycle start that leaves a cycle without days", async () => {
+    const setStart = (start: string, month = 11) =>
+      moneySetCycleStart(rt.db, {
+        userId: rt.user.id,
+        year: 2026,
+        month,
+        start,
+        now: NOW,
+      });
+    await expect(setStart("2026-12-01")).rejects.toThrow(ValidationError);
+    await expect(setStart("2026-09-30")).rejects.toThrow(ValidationError);
+    await expect(setStart("2026-10-05")).rejects.toThrow(ValidationError);
+    await expect(setStart("2026-11-31")).rejects.toThrow(ValidationError);
+    await expect(setStart(NOV, 13)).rejects.toThrow(NotFoundError);
+  });
+
+  it("counts Other as its own category", async () => {
+    await moneyCreateEntry(rt.db, {
+      userId: rt.user.id,
+      day: "2026-11-02",
+      kind: "spend",
+      category: "other",
+      amountOre: 700,
+      note: "",
+      now: NOW,
+    });
+    expect((await cycle()).totals.spent).toEqual({
+      splurge: 0,
+      groceries: 0,
+      transport: 0,
+      other: 700,
+    });
   });
 
   it("refuses a bad entry", async () => {

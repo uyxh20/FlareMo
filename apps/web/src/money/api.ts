@@ -64,3 +64,10 @@ export const moneySetBillPaidRequest = (
 
 export const moneySaveBankRequest = (day: string, amount_ore: number) =>
   send("PUT", "/bank", { day, amount_ore });
+
+/** Moves the first day of the cycle named `month` of `year`. */
+export const moneySetCycleStartRequest = (
+  year: number,
+  month: number,
+  start: string,
+) => send("PUT", `/cycles/${year}/${month}/start`, { start });

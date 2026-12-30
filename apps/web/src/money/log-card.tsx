@@ -21,33 +21,29 @@ import {
   moneyParseAmount,
 } from "./model";
 import { moneyStrings as s } from "./strings";
+import { MONEY_COLUMNS, MoneyLine } from "./table";
 import type { MoneyWrite } from "./use-money-write";
 
 // Logging one thing on the selected day, and the day's entries (fork-owned
 // add-on, docs/fork-money-tracker.md). The typed values live here and in the
-// parent's `editing`, so a refetch never touches them.
+// parent's `editing`, so a refetch never touches them. The day's entries sit in
+// the page's columns: each amount under Spent.
 
 const CHOICES = [...moneyCategories, "income"] as const;
 type Choice = (typeof CHOICES)[number];
 
 const choiceOf = (entry: MoneyEntryDto): Choice => entry.category ?? "income";
 
-export function MoneyLogCard({
+export function MoneyLogForm({
   day,
-  entries,
   editing,
   onEdit,
-  undoId,
   onUndoId,
   write,
 }: {
   day: string;
-  /** The selected day's entries. */
-  entries: MoneyEntryDto[];
   editing: MoneyEntryDto | null;
   onEdit: (entry: MoneyEntryDto | null) => void;
-  /** The entry just removed, offered back until the next action. */
-  undoId: string | null;
   onUndoId: (id: string | null) => void;
   write: MoneyWrite;
 }) {
@@ -128,25 +124,19 @@ export function MoneyLogCard({
     }
   };
 
-  const remove = async (entry: MoneyEntryDto) => {
-    if (editing?.id === entry.id) onEdit(null);
-    onUndoId(null);
-    if (await write(() => moneyDeleteEntryRequest(entry.id))) {
-      onUndoId(entry.id);
-    }
-  };
-
   return (
-    <section className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-4">
-      <h2 className="text-base font-semibold tracking-tight">
-        {moneyDayLabel(day)}
-      </h2>
-      <form className="flex flex-col gap-2.5" noValidate onSubmit={submit}>
+    <form
+      className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-3.5"
+      data-testid="money-log"
+      noValidate
+      onSubmit={submit}
+    >
+      <div className="grid grid-cols-1 gap-2 @[30rem]:grid-cols-[9rem_minmax(0,1fr)_auto]">
         <Input
           aria-invalid={invalid || undefined}
           aria-label={s.amount}
           autoComplete="off"
-          className="h-14 text-2xl font-semibold tabular-nums placeholder:font-normal md:text-2xl"
+          className="h-12 text-xl font-semibold tabular-nums placeholder:font-normal md:text-xl"
           inputMode="decimal"
           placeholder={s.amountPlaceholder}
           ref={amountRef}
@@ -156,102 +146,144 @@ export function MoneyLogCard({
             setInvalid(false);
           }}
         />
-        <fieldset className="grid grid-cols-2 gap-1.5 @[30rem]:grid-cols-4">
-          <legend className="sr-only">{s.category}</legend>
-          {CHOICES.map((value) => (
-            <label
-              className={cn(
-                "flex h-11 cursor-pointer items-center justify-center rounded-lg border px-1 text-sm whitespace-nowrap has-focus-visible:ring-3 has-focus-visible:ring-ring/40",
-                choice === value
-                  ? "border-foreground font-semibold ring-1 ring-foreground"
-                  : "border-border hover:bg-muted",
-              )}
-              key={value}
-            >
-              <input
-                checked={choice === value}
-                className="sr-only"
-                name="money-category"
-                type="radio"
-                value={value}
-                onChange={() => setChoice(value)}
-              />
-              {s[value]}
-            </label>
-          ))}
-        </fieldset>
         <Input
           aria-label={s.description}
           autoComplete="off"
-          className="h-11"
+          className="h-12"
           maxLength={MONEY_NOTE_MAX}
           placeholder={s.description}
           value={note}
           onChange={(event) => setNote(event.target.value)}
         />
-        <Button className="h-11" type="submit">
+        <Button className="h-12 px-6" type="submit">
           {editing ? s.save : s.add}
         </Button>
-      </form>
-      {entries.length > 0 && (
-        <ul>
-          {entries.map((entry) => {
-            const name = entry.note || s[choiceOf(entry)];
-            return (
-              <li
-                className="flex items-center gap-1 border-t border-border/60"
-                key={entry.id}
+      </div>
+      <fieldset className="flex flex-wrap gap-2">
+        <legend className="sr-only">{s.category}</legend>
+        {CHOICES.map((value) => (
+          <label
+            className={cn(
+              "flex h-10 cursor-pointer items-center justify-center rounded-lg border px-4 text-[15px] whitespace-nowrap has-focus-visible:ring-3 has-focus-visible:ring-ring/40",
+              choice === value
+                ? "border-foreground font-semibold ring-1 ring-foreground"
+                : "border-border hover:bg-muted",
+            )}
+            key={value}
+          >
+            <input
+              checked={choice === value}
+              className="sr-only"
+              name="money-category"
+              type="radio"
+              value={value}
+              onChange={() => setChoice(value)}
+            />
+            {s[value]}
+          </label>
+        ))}
+      </fieldset>
+    </form>
+  );
+}
+
+/** The selected day's entries; tap one to edit it in the form. */
+export function MoneyDayList({
+  day,
+  entries,
+  editing,
+  onEdit,
+  undoId,
+  onUndoId,
+  write,
+}: {
+  day: string;
+  entries: MoneyEntryDto[];
+  editing: MoneyEntryDto | null;
+  onEdit: (entry: MoneyEntryDto | null) => void;
+  /** The entry just removed, offered back until the next action. */
+  undoId: string | null;
+  onUndoId: (id: string | null) => void;
+  write: MoneyWrite;
+}) {
+  const remove = async (entry: MoneyEntryDto) => {
+    if (editing?.id === entry.id) onEdit(null);
+    onUndoId(null);
+    if (await write(() => moneyDeleteEntryRequest(entry.id))) {
+      onUndoId(entry.id);
+    }
+  };
+  const spent = entries
+    .filter((entry) => entry.kind === "spend")
+    .reduce((sum, entry) => sum + entry.amount_ore, 0);
+  return (
+    <section data-testid="money-day">
+      <div
+        className={cn(MONEY_COLUMNS, "min-h-10 text-sm text-muted-foreground")}
+      >
+        <h2 className="col-span-2 truncate pl-6 text-base font-semibold text-foreground">
+          {moneyDayLabel(day)}
+        </h2>
+        <span className="text-right">{s.spentColumn}</span>
+        <span />
+      </div>
+      {entries.map((entry) => {
+        const name = entry.note || s[choiceOf(entry)];
+        return (
+          <MoneyLine
+            amount={
+              <span className="font-semibold">
+                {entry.kind === "income" ? "+" : ""}
+                {moneyFormat(entry.amount_ore)}
+              </span>
+            }
+            current={editing?.id === entry.id}
+            first={name}
+            key={entry.id}
+            last={
+              <Button
+                aria-label={s.removeNamed(name)}
+                className="size-9 text-muted-foreground hover:text-destructive"
+                size="icon"
+                type="button"
+                variant="ghost"
+                onClick={() => void remove(entry)}
               >
-                <button
-                  className={cn(
-                    "flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                    editing?.id === entry.id && "font-semibold",
-                  )}
-                  type="button"
-                  onClick={() => {
-                    onUndoId(null);
-                    onEdit(editing?.id === entry.id ? null : entry);
-                  }}
-                >
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                  {entry.note && (
-                    <span className="text-xs whitespace-nowrap text-muted-foreground">
-                      {s[choiceOf(entry)]}
-                    </span>
-                  )}
-                  <span className="font-semibold tabular-nums">
-                    {entry.kind === "income" ? "+" : ""}
-                    {moneyFormat(entry.amount_ore)}
-                  </span>
-                </button>
-                <Button
-                  aria-label={s.removeNamed(name)}
-                  className="size-10 text-muted-foreground hover:text-destructive"
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                  onClick={() => void remove(entry)}
-                >
-                  <XIcon />
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {undoId && (
-        <Button
-          className="h-10 self-start"
-          type="button"
-          variant="outline"
-          onClick={() => {
-            onUndoId(null);
-            void write(() => moneyRestoreEntryRequest(undoId));
-          }}
-        >
-          {s.undo}
-        </Button>
-      )}
+                <XIcon />
+              </Button>
+            }
+            second={
+              <span className="text-muted-foreground">
+                {s[choiceOf(entry)]}
+              </span>
+            }
+            onClick={() => {
+              onUndoId(null);
+              onEdit(editing?.id === entry.id ? null : entry);
+            }}
+          />
+        );
+      })}
+      <MoneyLine
+        amount={<span className="font-semibold">{moneyFormat(spent)}</span>}
+        className="text-muted-foreground"
+        first={s.dayTotal}
+        last={
+          undoId ? (
+            <Button
+              className="h-9"
+              type="button"
+              variant="outline"
+              onClick={() => {
+                onUndoId(null);
+                void write(() => moneyRestoreEntryRequest(undoId));
+              }}
+            >
+              {s.undo}
+            </Button>
+          ) : null
+        }
+      />
     </section>
   );
 }

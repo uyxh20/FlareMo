@@ -10,7 +10,12 @@
 import { z } from "zod";
 import { healthDaySchema, healthLocalMoment } from "./fork-health";
 
-export const moneyCategories = ["splurge", "groceries", "transport"] as const;
+export const moneyCategories = [
+  "splurge",
+  "groceries",
+  "transport",
+  "other",
+] as const;
 export type MoneyCategory = (typeof moneyCategories)[number];
 
 export const moneyTargetKeys = [...moneyCategories, "income"] as const;
@@ -93,6 +98,12 @@ export const moneyPaymentInputSchema = z.object({
   paid: z.boolean(),
 });
 
+/** Moves the first day of one named cycle; the cycle before ends the day before. */
+export const moneyCycleStartInputSchema = z.object({ start: healthDaySchema });
+
+/** How far a cycle's first day may move from where the start day puts it. */
+export const MONEY_CYCLE_SHIFT_MAX_DAYS = 20;
+
 export const moneyBankInputSchema = z.object({
   day: healthDaySchema,
   amount_ore: amountOrZero,
@@ -129,6 +140,7 @@ const byKey = z.object({
   splurge: z.number().int(),
   groceries: z.number().int(),
   transport: z.number().int(),
+  other: z.number().int(),
   income: z.number().int(),
 });
 
@@ -137,6 +149,7 @@ export const moneyTotalsSchema = z.object({
     splurge: z.number().int(),
     groceries: z.number().int(),
     transport: z.number().int(),
+    other: z.number().int(),
   }),
   bills_paid: z.number().int(),
   bills_total: z.number().int(),

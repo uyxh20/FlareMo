@@ -109,7 +109,10 @@ export const moneyFirstColumn = (cycle: MoneyCycle) =>
   healthWeekdayOf(cycle.start) + 1;
 
 export const moneySpentOnCategories = (totals: MoneyTotals) =>
-  totals.spent.splurge + totals.spent.groceries + totals.spent.transport;
+  totals.spent.splurge +
+  totals.spent.groceries +
+  totals.spent.transport +
+  totals.spent.other;
 
 /** Everything spent, paid bills included. */
 export const moneySpentAll = (totals: MoneyTotals) =>

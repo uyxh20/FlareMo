@@ -981,6 +981,15 @@ export const forkDataSources: readonly ForkDataSource[] = [
     holds: "The day the owner's pay cycle starts on",
     uses: plumbing("money tracker settings, no screen sets it yet"),
   },
+  {
+    id: "money_cycle_start",
+    table: "money_cycle_start",
+    module: "money",
+    kind: "bookkeeping",
+    owner: "fork",
+    holds: "First days the owner set by hand for single pay cycles",
+    uses: plumbing("money tracker settings, set from the Money page's dates"),
+  },
   // --- Health tracker ------------------------------------------------------
   {
     id: "health_entry",

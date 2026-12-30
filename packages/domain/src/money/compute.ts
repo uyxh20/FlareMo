@@ -94,7 +94,7 @@ export function moneyTotalsFor(
   bills: readonly MoneyBillDto[],
 ): MoneyTotals {
   const totals: MoneyTotals = {
-    spent: { splurge: 0, groceries: 0, transport: 0 },
+    spent: { splurge: 0, groceries: 0, transport: 0, other: 0 },
     bills_paid: 0,
     bills_total: 0,
     income: 0,

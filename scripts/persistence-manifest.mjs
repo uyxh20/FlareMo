@@ -121,6 +121,8 @@ export const RESTORE_TABLES = [
   "money_target",
   "money_bank_check",
   "money_setting",
+  // A cycle's first day set by hand (migrations/9022_planner_money_cycle_start.sql).
+  "money_cycle_start",
 ];
 
 // Derived tables that must not be restored verbatim, because a stale copy

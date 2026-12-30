@@ -21,9 +21,9 @@ test("money: targets, spending, income, a bill, the bank and the year", async ({
 
   // Targets.
   for (const [name, value] of [
-    ["Splurge target", "1000"],
-    ["Groceries target", "500"],
-    ["Transport target", "200"],
+    ["Splurge expected", "1000"],
+    ["Groceries expected", "500"],
+    ["Transport expected", "200"],
   ] as const) {
     const input = page.getByLabel(name);
     await input.fill(value);

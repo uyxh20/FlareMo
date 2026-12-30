@@ -10,6 +10,7 @@ import {
   moneyBankCheck,
   moneyBill,
   moneyBillPayment,
+  moneyCycleStart,
   moneyEntry,
   moneySetting,
   moneyTarget,
@@ -22,7 +23,11 @@ import {
   moneyTargetsFor,
   moneyTotalsFor,
 } from "./compute";
-import { moneyCycleOfDay, moneyCycleOfName } from "./cycle";
+import {
+  type MoneyCycleStarts,
+  moneyCycleOfDay,
+  moneyCycleOfName,
+} from "./cycle";
 
 // Reads of the money tracker (fork-owned add-on, docs/fork-money-tracker.md).
 // Every query is scoped to the signed-in user.
@@ -37,6 +42,25 @@ export async function moneyCycleStartDay(
     .where(eq(moneySetting.userId, userId))
     .get();
   return row?.cycleStartDay ?? MONEY_DEFAULT_CYCLE_START_DAY;
+}
+
+/** The start day and the first days set by hand for single cycles. */
+export async function moneyCycleRules(
+  db: FlareMoDb,
+  userId: string,
+): Promise<{ startDay: number; starts: MoneyCycleStarts }> {
+  const [startDay, rows] = await Promise.all([
+    moneyCycleStartDay(db, userId),
+    db
+      .select()
+      .from(moneyCycleStart)
+      .where(eq(moneyCycleStart.userId, userId))
+      .all(),
+  ]);
+  return {
+    startDay,
+    starts: new Map(rows.map((row) => [row.cycle, row.start])),
+  };
 }
 
 function liveEntries(db: FlareMoDb, userId: string, from: string, to: string) {
@@ -116,10 +140,11 @@ export async function moneyReadCycle(
   input: { userId: string; day?: string; now?: Date },
 ): Promise<MoneyCycleResponse> {
   const today = moneyToday(input.now);
-  const startDay = await moneyCycleStartDay(db, input.userId);
+  const { startDay, starts } = await moneyCycleRules(db, input.userId);
   const day = input.day && input.day < today ? input.day : today;
-  const cycle = moneyCycleOfDay(day, startDay);
-  const isCurrent = cycle.start === moneyCycleOfDay(today, startDay).start;
+  const cycle = moneyCycleOfDay(day, startDay, starts);
+  const isCurrent =
+    cycle.start === moneyCycleOfDay(today, startDay, starts).start;
   const [rows, [bills, payments, targets], bank] = await Promise.all([
     liveEntries(db, input.userId, cycle.start, cycle.end),
     ownedRows(db, input.userId),
@@ -147,11 +172,11 @@ export async function moneyReadYear(
   input: { userId: string; year?: number; now?: Date },
 ): Promise<MoneyYearResponse> {
   const today = moneyToday(input.now);
-  const startDay = await moneyCycleStartDay(db, input.userId);
-  const current = moneyCycleOfDay(today, startDay);
+  const { startDay, starts } = await moneyCycleRules(db, input.userId);
+  const current = moneyCycleOfDay(today, startDay, starts);
   const year = input.year ?? current.year;
   const cycles = Array.from({ length: 12 }, (_, index) =>
-    moneyCycleOfName(year, index + 1, startDay),
+    moneyCycleOfName(year, index + 1, startDay, starts),
   );
   const [rows, [bills, payments, targets]] = await Promise.all([
     liveEntries(
@@ -184,7 +209,7 @@ export async function moneyReadYear(
           cycleBills,
         ),
         targets: future
-          ? { splurge: 0, groceries: 0, transport: 0, income: 0 }
+          ? { splurge: 0, groceries: 0, transport: 0, other: 0, income: 0 }
           : moneyTargetsFor(targets, cycle),
         paid_bills: cycleBills
           .filter((bill) => bill.paid)

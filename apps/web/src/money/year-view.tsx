@@ -13,7 +13,7 @@ import {
   moneySpentOnCategories,
 } from "./model";
 import { moneyStrings as s } from "./strings";
-import { MoneyRow, MoneyTable } from "./table";
+import { MoneyLine, MoneyRow, MoneyTable } from "./table";
 
 // A year of pay cycles (fork-owned add-on, docs/fork-money-tracker.md): a bar
 // per cycle against its total target, and the same table as a month, summed and
@@ -106,22 +106,14 @@ export function MoneyYearView({
               target={sum((c) => c.targets[category])}
               onToggle={months.length > 0 ? toggle(category) : undefined}
             >
-              <ul>
-                {months.map((cycle) => (
-                  <li className="border-t border-border/60" key={cycle.start}>
-                    <button
-                      className="flex min-h-11 w-full items-center justify-between rounded text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
-                      type="button"
-                      onClick={() => onOpenCycle(cycle)}
-                    >
-                      <span>{moneyMonthName(cycle.month)}</span>
-                      <span className="pr-2.5 tabular-nums">
-                        {moneyFormat(cycle.totals.spent[category])}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              {months.map((cycle) => (
+                <MoneyLine
+                  amount={moneyFormat(cycle.totals.spent[category])}
+                  first={moneyMonthName(cycle.month)}
+                  key={cycle.start}
+                  onClick={() => onOpenCycle(cycle)}
+                />
+              ))}
             </MoneyRow>
           );
         })}
@@ -133,19 +125,13 @@ export function MoneyYearView({
           target={sum((c) => c.totals.bills_total)}
           onToggle={bills.size > 0 ? toggle("bills") : undefined}
         >
-          <ul>
-            {[...bills].map(([id, bill]) => (
-              <li
-                className="flex min-h-11 items-center justify-between border-t border-border/60 text-sm"
-                key={id}
-              >
-                <span className="min-w-0 truncate">{bill.name}</span>
-                <span className="pr-2.5 tabular-nums">
-                  {moneyFormat(bill.ore)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {[...bills].map(([id, bill]) => (
+            <MoneyLine
+              amount={moneyFormat(bill.ore)}
+              first={bill.name}
+              key={id}
+            />
+          ))}
         </MoneyRow>
       </MoneyTable>
     </div>

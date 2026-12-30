@@ -87,6 +87,7 @@ Generated from `packages/domain/src/fork/data-sources.ts`; the test fails when t
 | `money_target` | money | bookkeeping | **gap** | – | – | **gap** | **gap** | yes | yes |
 | `money_bank_check` | money | content | **gap** | – | – | **gap** | **gap** | yes | yes |
 | `money_setting` | money | bookkeeping | – | – | – | – | – | – | yes |
+| `money_cycle_start` | money | bookkeeping | – | – | – | – | – | – | yes |
 | `health_entry` | health | content | yes | – | – | **gap** | yes | yes | yes |
 | `health_entry_event` | health | history | – | – | – | – | – | yes | yes |
 | `health_target` | health | bookkeeping | – | – | – | – | – | – | yes |

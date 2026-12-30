@@ -127,6 +127,7 @@ describe("money API", () => {
       ["PATCH", "/bills/x", {}],
       ["PUT", "/bills/x/payment", { cycle_start: moneyToday(), paid: true }],
       ["PUT", "/bank", { day: moneyToday(), amount_ore: 1 }],
+      ["PUT", "/cycles/2027/1/start", { start: moneyToday() }],
     ] as const;
     for (const [method, path, body] of routes) {
       const response = await fetchWorker(
@@ -193,6 +194,21 @@ describe("money API", () => {
     const past = await cycle(`?day=${healthAddDays(current.start, -1)}`);
     expect(past.is_current).toBe(false);
     expect(past.bank).toBeNull();
+  });
+
+  it("moves a cycle's first day", async () => {
+    const { cycle: current } = await cycle();
+    const path = `/cycles/${current.year}/${current.month}/start`;
+    const later = healthAddDays(current.start, -1);
+    await ok(send("PUT", path, { start: later }));
+    expect((await cycle(`?day=${later}`)).cycle.start).toBe(later);
+    expect((await send("PUT", path, { start: "2026-02-30" })).status).toBe(400);
+    expect(
+      (await send("PUT", path, { start: healthAddDays(current.start, -60) }))
+        .status,
+    ).toBe(400);
+    await ok(send("PUT", path, { start: current.start }));
+    expect((await cycle()).cycle.start).toBe(current.start);
   });
 
   it("refuses what it should", async () => {

@@ -7,6 +7,7 @@ import {
   moneyBillInputSchema,
   moneyBillPatchSchema,
   moneyCycleQuerySchema,
+  moneyCycleStartInputSchema,
   moneyEntryInputSchema,
   moneyEntryPatchSchema,
   moneyPaymentInputSchema,
@@ -22,6 +23,7 @@ import {
   moneyRestoreEntry,
   moneySaveBankCheck,
   moneySetBillPaid,
+  moneySetCycleStart,
   moneySetTarget,
   moneyUpdateBill,
   moneyUpdateEntry,
@@ -213,6 +215,22 @@ moneyApi.put(
         billId: c.req.param("id"),
         cycleStart: body.cycle_start,
         paid: body.paid,
+      }),
+    );
+  },
+);
+
+moneyApi.put(
+  "/cycles/:year/:month/start",
+  zValidator("json", moneyCycleStartInputSchema),
+  (c) => {
+    const body = c.req.valid("json");
+    return write(c, ({ db, user }) =>
+      moneySetCycleStart(db, {
+        userId: user.id,
+        year: Number(c.req.param("year")),
+        month: Number(c.req.param("month")),
+        start: body.start,
       }),
     );
   },
