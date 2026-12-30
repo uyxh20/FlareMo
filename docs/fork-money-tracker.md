@@ -9,7 +9,7 @@ A fork add-on of Schizo Diary (built December 2026). One page, `/money` ("Money"
 - **Expected amounts** (stored as targets) carry forward: a target you set applies to that cycle and later ones. Past cycles keep theirs.
 - **Bills.** Tick one when it is paid; the amount paid is kept for that cycle, so a later price change does not rewrite the past. Changing the amount of an already ticked bill corrects this cycle's payment. A bill is removed with × while unticked.
 - **Month end.** "Saved so far" is income minus spending minus paid bills. Type the bank balance into "In the bank": from the second check on, it shows "Not logged" (the bank holds less than the log predicts), "Extra" or "Matches" (within 1 kr).
-- **Past cycles** are read only, except that entries can still be added, edited, moved and removed.
+- **Past cycles** are read only on screen, except that entries can still be added, edited, moved and removed. Through the API a past cycle's bill can also be ticked or unticked when the amount paid then is given.
 - **Year view.** A bar per cycle against that cycle's total target (categories plus bills), and the same table summed over the year.
 
 Amounts are Danish kroner, stored as whole øre, shown rounded to whole kroner. The input takes `1250`, `1.250,50`, `1,250.50`, `50,5`, with or without `kr`. A single `.` or `,` before exactly three digits groups thousands.
@@ -39,13 +39,13 @@ All are in the D1 backup, and all but `money_setting` and `money_cycle_start` ar
 
 Cookie session or `memos_pat_` token, like the other app routes. Schemas: `packages/contracts/src/fork-money.ts`.
 
-`GET /cycle?day=`, `GET /year?year=`, `POST /entries`, `PATCH /entries/:id`, `DELETE /entries/:id`, `POST /entries/:id/restore`, `PUT /targets/:key`, `POST /bills`, `PATCH /bills/:id`, `PUT /bills/:id/payment` (current cycle only), `PUT /bank`, `PUT /cycles/:year/:month/start` (body `{ start }`: the first day of the cycle named that month).
+`GET /cycle?day=`, `GET /year?year=`, `POST /entries`, `PATCH /entries/:id`, `DELETE /entries/:id`, `POST /entries/:id/restore`, `PUT /targets/:key`, `POST /bills`, `PATCH /bills/:id`, `PUT /bills/:id/payment` (the current cycle; a past cycle only with `amount_ore`, the amount paid then, which is how history is brought in), `PUT /bank`, `PUT /cycles/:year/:month/start` (body `{ start }`: the first day of the cycle named that month).
 
 Code: `packages/domain/src/money/` (all the rules), `apps/worker/src/routes/money-api.ts`, `apps/web/src/money/`.
 
 ## Not built
 
-- Importing past spending.
+- An importer in the app. Past spending, income and bills can be brought in through the API above (entries on their real days, past bills with `PUT /bills/:id/payment` and `amount_ore`); the owner's own figures stay out of this repo.
 - The weekly review, the diary agent, MCP and search do not read money data.
 - A screen to change the usual start day (single cycles can be moved).
 - History for target and bill edits (entries have it; unticked and replaced payments are kept).

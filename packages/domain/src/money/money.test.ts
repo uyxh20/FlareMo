@@ -400,6 +400,70 @@ describe("money tracker", () => {
     );
   });
 
+  it("fills in a past cycle's bill only with the amount paid then", async () => {
+    const billId = await addBill("Invented gym", 700);
+    const back = (cycleStart: string, paid: boolean, amountOre?: number) =>
+      moneySetBillPaid(rt.db, {
+        userId: rt.user.id,
+        billId,
+        cycleStart,
+        paid,
+        amountOre,
+        now: NOW,
+      });
+    // Without an amount, a past cycle stays closed; a non-start day or a
+    // future cycle is refused even with one.
+    await expect(back("2026-09-30", true)).rejects.toThrow(ValidationError);
+    await expect(back("2026-10-01", true, 650)).rejects.toThrow(
+      ValidationError,
+    );
+    await expect(back("2026-11-30", true, 650)).rejects.toThrow(
+      ValidationError,
+    );
+
+    await back("2026-09-30", true, 650);
+    await back("2025-12-30", true, 600);
+    expect((await cycle("2026-10-05")).bills).toMatchObject([
+      { id: billId, amount_ore: 650, paid: true },
+    ]);
+    expect((await cycle("2026-01-10")).totals.bills_paid).toBe(600);
+    // Not shown as unpaid in a past cycle it was not filled in for.
+    expect((await cycle("2026-09-05")).bills).toEqual([]);
+    // The current cycle is untouched and a new price leaves the past alone.
+    expect((await cycle()).bills).toMatchObject([{ paid: false }]);
+    await moneyUpdateBill(rt.db, {
+      userId: rt.user.id,
+      id: billId,
+      amountOre: 900,
+      now: NOW,
+    });
+    expect((await cycle("2026-10-05")).totals.bills_paid).toBe(650);
+
+    // Same amount again: nothing new. Another amount replaces it.
+    await back("2026-09-30", true, 650);
+    await back("2026-09-30", true, 675);
+    expect((await cycle("2026-10-05")).totals.bills_paid).toBe(675);
+    // Archived, its past payments still count; unticking takes one back.
+    await moneyUpdateBill(rt.db, {
+      userId: rt.user.id,
+      id: billId,
+      archived: true,
+      now: NOW,
+    });
+    expect((await cycle("2026-10-05")).bills).toMatchObject([
+      { id: billId, paid: true, archived: true },
+    ]);
+    expect((await cycle()).bills).toEqual([]);
+    await back("2026-09-30", false, 675);
+    expect((await cycle("2026-10-05")).bills).toEqual([]);
+    expect((await cycle("2026-01-10")).totals.bills_paid).toBe(600);
+    const payments = await plannerTestRows(
+      rt.database,
+      "SELECT id FROM money_bill_payment",
+    );
+    expect(payments).toHaveLength(3);
+  });
+
   it("drops a removed bill from now on, not from the past", async () => {
     const billId = await addBill("Invented plan", 700, at("2026-10-01"));
     await moneyUpdateBill(rt.db, {

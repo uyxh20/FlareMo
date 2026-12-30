@@ -215,6 +215,7 @@ moneyApi.put(
         billId: c.req.param("id"),
         cycleStart: body.cycle_start,
         paid: body.paid,
+        amountOre: body.amount_ore,
       }),
     );
   },

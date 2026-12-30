@@ -485,16 +485,45 @@ export async function moneyUpdateBill(
   await db.batch(writes as unknown as BatchItems);
 }
 
-/** Ticks or unticks a bill for the current cycle. */
+/**
+ * Ticks or unticks a bill for the current cycle. A past cycle can be filled in
+ * too (bringing in history), but only with an explicit `amountOre`, the amount
+ * paid then: ticking writes that amount (replacing a different one, the old row
+ * kept soft-deleted) and unticking soft-deletes the payment. Future cycles are
+ * refused, and so is a `cycleStart` that is not a cycle's first day.
+ */
 export async function moneySetBillPaid(
   db: FlareMoDb,
-  input: At & { billId: string; cycleStart: string; paid: boolean },
+  input: At & {
+    billId: string;
+    cycleStart: string;
+    paid: boolean;
+    amountOre?: number;
+  },
 ): Promise<void> {
   const bill = await ownedBill(db, input.userId, input.billId);
-  const cycle = await currentCycle(db, input);
-  if (input.cycleStart !== cycle.start) {
-    throw new ValidationError("Only the current cycle's bills can be changed.");
+  const current = await currentCycle(db, input);
+  const isCurrent = input.cycleStart === current.start;
+  let cycle = current;
+  if (!isCurrent) {
+    const startDay = await moneyCycleStartDay(db, input.userId);
+    const past = healthIsDay(input.cycleStart)
+      ? moneyCycleOfDay(input.cycleStart, startDay)
+      : null;
+    if (
+      input.amountOre === undefined ||
+      !past ||
+      past.start !== input.cycleStart ||
+      past.start >= current.start ||
+      past.start < MONEY_FIRST_DAY
+    ) {
+      throw new ValidationError(
+        "Only the current cycle's bills can be changed, or a past cycle's with the amount paid.",
+      );
+    }
+    cycle = past;
   }
+  if (input.amountOre !== undefined) checkAmount(input.amountOre);
   const payment = await livePayment(db, input, cycle);
   const at = (input.now ?? new Date()).toISOString();
   if (!input.paid) {
@@ -505,7 +534,25 @@ export async function moneySetBillPaid(
       .where(eq(moneyBillPayment.id, payment.id));
     return;
   }
-  if (payment) return;
+  const amountOre = input.amountOre ?? bill.amountOre;
+  if (payment) {
+    if (input.amountOre === undefined || payment.amountOre === amountOre) {
+      return;
+    }
+    await db.batch([
+      db
+        .update(moneyBillPayment)
+        .set({ deletedAt: at })
+        .where(eq(moneyBillPayment.id, payment.id)),
+      db.insert(moneyBillPayment).values({
+        ...payment,
+        id: crypto.randomUUID(),
+        amountOre,
+        paidAt: at,
+      }),
+    ] as unknown as BatchItems);
+    return;
+  }
   if (bill.archivedAt) throw new ValidationError("That bill was removed.");
   await db
     .insert(moneyBillPayment)
@@ -514,7 +561,7 @@ export async function moneySetBillPaid(
       userId: input.userId,
       billId: bill.id,
       cycleStart: cycle.start,
-      amountOre: bill.amountOre,
+      amountOre,
       paidAt: at,
       deletedAt: null,
     })

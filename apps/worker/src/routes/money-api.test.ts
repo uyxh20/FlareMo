@@ -194,6 +194,19 @@ describe("money API", () => {
     const past = await cycle(`?day=${healthAddDays(current.start, -1)}`);
     expect(past.is_current).toBe(false);
     expect(past.bank).toBeNull();
+
+    // A past cycle's bill goes in only with the amount paid then.
+    const payPast = (body: object) =>
+      send("PUT", `/bills/${id}/payment`, {
+        cycle_start: past.cycle.start,
+        paid: true,
+        ...body,
+      });
+    expect((await payPast({})).status).toBe(400);
+    await ok(payPast({ amount_ore: 29_000 }));
+    expect((await cycle(`?day=${past.cycle.start}`)).totals.bills_paid).toBe(
+      29_000,
+    );
   });
 
   it("moves a cycle's first day", async () => {

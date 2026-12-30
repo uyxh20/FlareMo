@@ -96,6 +96,8 @@ export type MoneyBillPatch = z.input<typeof moneyBillPatchSchema>;
 export const moneyPaymentInputSchema = z.object({
   cycle_start: healthDaySchema,
   paid: z.boolean(),
+  /** The amount paid then; required for a past cycle (bringing in history). */
+  amount_ore: amount.optional(),
 });
 
 /** Moves the first day of one named cycle; the cycle before ends the day before. */
