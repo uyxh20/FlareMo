@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 // The Money page end to end (fork-owned add-on, docs/fork-money-tracker.md):
-// set targets, log spending and income, pay a bill, check the bank, look at
-// the year. Every amount here is invented.
+// set targets, log spending and income, pay a bill, close the month, look at
+// next month and the year. Every amount here is invented.
 
 const shots = process.env.MONEY_SHOTS;
 async function shot(page: import("@playwright/test").Page, name: string) {
@@ -10,12 +10,12 @@ async function shot(page: import("@playwright/test").Page, name: string) {
     await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
 }
 
-test("money: targets, spending, income, a bill, the bank and the year", async ({
+test("money: targets, spending, income, a bill, the close and the year", async ({
   page,
 }) => {
   await page.goto("/money");
   await expect(page.getByRole("link", { name: "Money" })).toBeVisible();
-  const hero = page.getByRole("status").first();
+  const hero = page.getByTestId("money-big");
   await expect(hero).toContainText("left");
   await shot(page, "1-empty");
 
@@ -43,6 +43,17 @@ test("money: targets, spending, income, a bill, the bank and the year", async ({
   await expect(hero).toContainText("1,500");
   await expect(page.getByRole("radio", { name: "Splurge" })).toBeChecked();
   await expect(page.getByText("Bus card").first()).toBeVisible();
+  await expect(amount).toBeFocused();
+  await expect(page.getByTestId("money-spent")).toContainText("201");
+
+  // An amount changed where it stands, and changed back.
+  const inline = page.getByLabel("Bus card amount");
+  await inline.fill("90");
+  await inline.press("Enter");
+  await expect(hero).toContainText("1,490");
+  await inline.fill("80");
+  await inline.press("Enter");
+  await expect(hero).toContainText("1,500");
 
   // Income does not change what is left.
   await amount.fill("30000");
@@ -74,41 +85,49 @@ test("money: targets, spending, income, a bill, the bank and the year", async ({
   await paid.check();
   await expect(paid).toBeChecked();
   await expect(hero).toContainText("1,500");
-  await expect(page.getByText("Saved so far")).toBeVisible();
 
-  // Bank: an earlier day's balance is the baseline; today's shows what is missing.
-  const yesterday = new Date(Date.now() - 36 * 3600 * 1000)
+  // Cash at close: an earlier cycle's balance gives the change since then.
+  const longAgo = new Date(Date.now() - 45 * 86_400_000)
     .toISOString()
     .slice(0, 10);
   const seeded = await page.request.put("/api/app/money/bank", {
-    data: { day: yesterday, amount_ore: 5_000_000 },
+    data: { day: longAgo, amount_ore: 5_000_000 },
     headers: { origin: new URL(page.url()).origin },
   });
   expect(seeded.ok()).toBe(true);
-  // Predicted today: 50,000 + 30,000 income - 200.50 spent - 400 bill = 79,399.50.
-  const bank = page.getByLabel("In the bank");
-  await bank.fill("79000");
+  const bank = page.getByLabel("Cash at close");
+  await bank.fill("49000");
   await bank.press("Enter");
-  await expect(page.getByText("Not logged")).toBeVisible();
-  await shot(page, "3-bills-bank");
+  await expect(page.getByTestId("money-since")).toHaveText("\u22121,000");
+  await shot(page, "3-bills-close");
   await amount.fill("100");
   await amount.press("Enter");
   await expect(hero).toContainText("1,400");
 
   // It survives a reload.
   await page.reload();
-  await expect(page.getByRole("status").first()).toContainText("1,400");
+  await expect(hero).toContainText("1,400");
   await expect(page.getByText("Bus card").first()).toBeVisible();
+
+  // Next month is the table alone. (December has none after it.)
+  const next = page.getByRole("button", { name: "Next" });
+  if (await next.isEnabled()) {
+    await next.click();
+    await expect(page.getByTestId("money-days")).toContainText("days");
+    await expect(page.getByTestId("money-log")).toHaveCount(0);
+    await shot(page, "4-later");
+    await page.getByRole("button", { name: "Previous" }).click();
+  }
 
   // Year.
   await page.getByRole("button", { name: "Year", exact: true }).click();
-  await expect(page.getByRole("status").first()).toContainText("spent");
+  await expect(hero).toContainText("spent");
   await shot(page, "5-year");
 
   // Phone width: nothing scrolls sideways.
   await page.getByRole("button", { name: "Month", exact: true }).click();
-  await page.setViewportSize({ width: 390, height: 900 });
-  await expect(page.getByLabel("In the bank")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect(page.getByLabel("Cash at close")).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
