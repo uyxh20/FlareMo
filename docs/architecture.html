@@ -1292,7 +1292,7 @@
             <text x="20" y="138" class="t-s">Not read by the weekly review, the diary agent, MCP or search.</text>
           </svg>
         </div>
-        <figcaption>Migrations <code>9021_planner_money.sql</code> (seven tables, amounts in whole øre) and <code>9022_planner_money_cycle_start.sql</code> (a cycle's first day set by hand; bill ticks and expected amounts move with it). Expected amounts (targets) carry forward; a paid bill keeps the amount paid in its cycle; every entry change is kept. Code: <code>packages/domain/src/money/</code>, <code>apps/web/src/money/</code>, <code>apps/worker/src/routes/money-api.ts</code>. Guide: <code>docs/fork-money-tracker.md</code>.</figcaption>
+        <figcaption>Migrations <code>9021_planner_money.sql</code> (seven tables, amounts in whole øre) and <code>9022_planner_money_cycle_start.sql</code> (a cycle's first day set by hand; bill ticks and expected amounts move with it). Expected amounts (targets) carry forward; a paid bill keeps the amount paid in its cycle; every entry change is kept. <b>Bringing in history</b> (on dev, not live yet): a past cycle's bill can be ticked through the API with the amount paid then (<code>PUT /bills/:id/payment</code> with <code>amount_ore</code>), so past spending, income and bills go in through the app API, purchases on their real days; the owner's figures never enter the repo. Code: <code>packages/domain/src/money/</code>, <code>apps/web/src/money/</code>, <code>apps/worker/src/routes/money-api.ts</code>. Guide: <code>docs/fork-money-tracker.md</code>.</figcaption>
       </figure>
     </section>
 
