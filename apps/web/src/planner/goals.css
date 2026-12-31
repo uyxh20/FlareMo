@@ -452,10 +452,6 @@ a.planner-cell:hover {
   row-gap: 6px;
   min-width: 660px;
 }
-.planner-ymap.is-following {
-  min-width: 0;
-  column-gap: 10px;
-}
 .planner-ymap .planner-span {
   grid-column: 2 / -1;
   min-width: 0;
@@ -506,7 +502,7 @@ a.planner-cell:hover {
 }
 /*
  * Every box in a row is as tall as the tallest one, with the heading and its
- * pills at the top (fork change, 2026-10-14; pills since 2026-12-31).
+ * points at the top (fork change, 2026-10-14).
  */
 .planner-yc > .planner-split,
 .planner-yc > .planner-u-add {
@@ -632,7 +628,6 @@ button.planner-yl.planner-ml[aria-expanded="true"]::after {
   border-radius: 10px;
   background: var(--card);
 }
-.planner-ymap.is-following .planner-split,
 .planner-split.is-span {
   flex-direction: row;
 }
@@ -648,7 +643,6 @@ button.planner-yl.planner-ml[aria-expanded="true"]::after {
 .planner-split > .planner-u + .planner-u {
   border-top: 1px solid var(--border);
 }
-.planner-ymap.is-following .planner-split > .planner-u + .planner-u,
 .planner-split.is-span > .planner-u + .planner-u {
   border-top: 0;
   border-left: 1px solid var(--border);
@@ -662,31 +656,48 @@ button.planner-yl.planner-ml[aria-expanded="true"]::after {
   align-items: center;
   gap: 8px;
 }
-/* Points: one-line pills, each the full width of its card, cut with "…"
-   (same at year, quarter, month and week; fork change, 2026-12-31). */
-.planner-chips {
-  display: flex;
+/*
+ * Points: a plain list, a tick circle before each (filled when the point is
+ * struck), full text over at most three lines. A wide card lays them out in
+ * columns. Same at year, quarter, month and week (fork change, 2026-12-31).
+ */
+.planner-points {
+  display: grid;
   min-width: 0;
-  flex-direction: column;
-  gap: 4px;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 4px 20px;
 }
-.planner-chip {
-  display: block;
-  width: 100%;
+.planner-point {
+  position: relative;
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11px;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-left: 18px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  overflow-wrap: break-word;
   color: var(--muted-foreground);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
-.planner-chip[data-struck] {
+.planner-point::before {
+  content: "";
+  position: absolute;
+  top: 0.22em;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+  border-radius: 999px;
+}
+.planner-point[data-struck] {
   text-decoration: line-through;
   opacity: 0.6;
+}
+.planner-point[data-struck]::before {
+  border-color: var(--muted-foreground);
+  background: var(--muted-foreground);
 }
 .planner-u.is-progress .planner-u-h {
   align-items: flex-start;
@@ -722,7 +733,7 @@ button.planner-yl.planner-ml[aria-expanded="true"]::after {
   padding: 10px 12px 11px;
   text-align: left;
 }
-/* Room for the pencil beside the heading only: the pills run full width. */
+/* Room for the pencil beside the heading only: the points run full width. */
 .planner-u-main > .planner-u-h {
   padding-right: 22px;
 }
@@ -780,8 +791,7 @@ button.planner-yl.planner-ml[aria-expanded="true"]::after {
 .planner-split[data-current] .planner-u-t {
   font-weight: 650;
 }
-.planner-split[data-current] .planner-chip {
-  border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+.planner-split[data-current] .planner-point {
   color: var(--foreground);
 }
 .planner-u-add {
@@ -862,15 +872,175 @@ button.planner-yl.planner-ml[aria-expanded="true"]::after {
   outline-offset: 2px;
 }
 
-/* Following one objective: only its column is drawn. */
-.planner-ymap.is-following .planner-yc:not(.is-on) {
-  display: none;
+/*
+ * Following one objective (fork change, 2026-12-31): the year goal is a band
+ * across the top; each quarter sits beside its months and each month beside
+ * its weeks, filling the width. Under 640px of room it is one column, the
+ * weeks indented under their month, with larger type for a phone.
+ */
+.planner-fv {
+  container-type: inline-size;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
 }
-.planner-ymap.is-following .planner-yc.is-on .planner-u {
+.planner-fv .planner-yl {
+  padding-top: 0;
+}
+.planner-fv-star {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.planner-fv-star .planner-ystar {
+  margin-left: -14px;
+  width: calc(100% + 14px);
+  padding-block: 6px;
+}
+.planner-fv-year,
+.planner-fv-qc,
+.planner-fv-mc {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+.planner-fv .planner-u {
   font-size: 13.5px;
 }
-.planner-ymap.is-following .planner-yc.is-on .planner-u-t {
+.planner-fv .planner-u-t {
   -webkit-line-clamp: 3;
+}
+.planner-fv-q {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.15fr);
+  column-gap: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.planner-fv-qc {
+  position: sticky;
+  top: 8px;
+  align-self: start;
+}
+.planner-fv-months {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+.planner-fv-m {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  column-gap: 16px;
+  align-items: start;
+}
+.planner-fv-w {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+.planner-fv-week {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+.planner-fv-wl {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  align-self: flex-start;
+  border-radius: 4px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.planner-fv-wl > b {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.planner-fv-wl:hover {
+  color: var(--foreground);
+}
+.planner-fv-wl.is-now,
+.planner-fv-wl.is-now > b {
+  color: var(--brand-600);
+}
+.dark .planner-fv-wl.is-now,
+.dark .planner-fv-wl.is-now > b {
+  color: var(--brand-300);
+}
+.planner-fv-none {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.planner-fv-codes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.planner-fv-add {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  border-radius: 6px;
+  padding: 3px 6px;
+  margin-left: -6px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.planner-fv-add:hover,
+.planner-fv-add:focus-visible {
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  color: var(--foreground);
+}
+.planner-fv button:focus-visible,
+.planner-fv a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@container (max-width: 640px) {
+  .planner-fv-q,
+  .planner-fv-m {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+  .planner-fv-qc {
+    position: static;
+  }
+  .planner-fv-w {
+    margin-left: 5px;
+    border-left: 2px solid var(--border);
+    padding-left: 12px;
+  }
+  .planner-fv-w:empty {
+    display: none;
+  }
+  .planner-fv .planner-split > .planner-u {
+    font-size: 15px;
+  }
+  .planner-fv .planner-point {
+    font-size: 14px;
+  }
+  .planner-fv-wl,
+  .planner-fv .planner-yl {
+    font-size: 12px;
+  }
+  .planner-fv-none,
+  .planner-fv-add {
+    font-size: 14px;
+  }
 }
 
 /* A weekly goal's pop-up. */
