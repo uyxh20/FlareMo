@@ -25,15 +25,15 @@ import {
   plannerGoalOptions,
 } from "@/planner/task-panel-properties";
 import { plannerInvalidateAll } from "@/planner/use-planner-actions";
+import type { StepEntry } from "./entry";
 import { createStepSaver } from "./saver";
 import { StepCard, type StepRow } from "./step-card";
 import { stepDueDays } from "./step-model";
 import { useCaptureStrings } from "./strings";
-import { useCaptureOpenTask } from "./use-open-task";
 
 // The step card of a task that was just added (fork-owned,
 // docs/fork-customizations.md "One writing box and a slim sidebar"): goal, notes,
-// due date, priority. The task exists already; every answer is an ordinary
+// due date, priority. The task is created behind the card; every answer is an ordinary
 // change through the planner's own API, so its history records each one.
 
 const PRIORITIES = [
@@ -44,35 +44,42 @@ const PRIORITIES = [
 const NOTES_MAX = 20_000;
 
 export default function CaptureTaskCard({
-  task,
+  entry,
+  title,
   today,
   weekGoals,
   returnFocus,
+  onClose,
   onClosed,
 }: {
-  task: { id: string; title: string };
+  entry: StepEntry;
+  title: string;
   today: string;
   /** Undefined while the week is still loading. */
   weekGoals: readonly PlannerGoalDto[] | undefined;
   returnFocus: RefObject<HTMLElement | null>;
+  /** The card is closing. */
+  onClose: () => void;
   onClosed: () => void;
 }) {
   const strings = useCaptureStrings();
   const planner = usePlannerStrings();
   const goalStrings = usePlannerGoalsStrings();
-  const openTask = useCaptureOpenTask();
   const queryClient = useQueryClient();
   // The day the card was opened on: midnight must not move an offered date.
   const [day] = useState(today);
   const [saver] = useState(() =>
-    createStepSaver<Omit<PlannerUpdateTaskInput, "today">>(async (patch) => {
-      await plannerUpdateTaskRequest(
-        task.id,
-        { today: day, ...patch },
-        { keepalive: true },
-      );
-      plannerInvalidateAll(queryClient);
-    }),
+    createStepSaver<Omit<PlannerUpdateTaskInput, "today">>(
+      async (patch, id) => {
+        await plannerUpdateTaskRequest(
+          id,
+          { today: day, ...patch },
+          { keepalive: true },
+        );
+        plannerInvalidateAll(queryClient);
+      },
+      entry,
+    ),
   );
 
   const rows = useMemo<StepRow[]>(() => {
@@ -140,9 +147,7 @@ export default function CaptureTaskCard({
   }, [day, goalStrings, planner, strings, weekGoals]);
 
   const finish = () => {
-    toast.success(strings.taskAdded, {
-      action: { label: strings.open, onClick: () => openTask(task.id) },
-    });
+    onClose();
     const settle = async () => {
       if (await saver.flush()) return;
       toast.error(strings.answersNotSaved, {
@@ -157,7 +162,7 @@ export default function CaptureTaskCard({
       kind="task"
       returnFocus={returnFocus}
       rows={rows}
-      title={task.title}
+      title={title}
       onAnswer={(key, value) => {
         if (key === "goal") saver.save({ goal_id: value });
         else if (key === "notes") saver.save({ notes: value ?? "" });

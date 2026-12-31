@@ -36,8 +36,14 @@ export const moneyFetchYear = (year: number) =>
 export const moneyCreateEntryRequest = (input: MoneyEntryInput) =>
   send<MoneyEntryResponse>("POST", "/entries", input);
 
+// `keepalive`: a tab closed right after an answer still saves it (the body is
+// far under the browsers' 64 KB cap).
 export const moneyUpdateEntryRequest = (id: string, patch: MoneyEntryPatch) =>
-  send<MoneyEntryResponse>("PATCH", entryPath(id), patch);
+  apiRequest<MoneyEntryResponse>(`${MONEY_API}${entryPath(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+    keepalive: true,
+  });
 
 export const moneyDeleteEntryRequest = (id: string) =>
   send<MoneyEntryResponse>("DELETE", entryPath(id));

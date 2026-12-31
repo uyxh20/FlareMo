@@ -4,11 +4,13 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -31,7 +33,7 @@ import { useCaptureStrings } from "./strings";
 
 // The step card (fork-owned, docs/fork-customizations.md "One writing box and a
 // slim sidebar"): after something is added, one question at a time about it. What
-// was added is already saved, so every question can be skipped and the card can
+// was added is already being saved, so every question can be skipped and the card can
 // be closed at any point. It knows nothing about tasks or money: it draws `rows`
 // and reports each answer.
 //
@@ -136,6 +138,12 @@ export function StepCard({
   const keyboard = useKeyboardInset();
   const listId = useId();
   const listRef = useRef<HTMLDivElement | null>(null);
+  // One function for every render: a new one would take the focus again each time
+  // the card is drawn, also while it fades out behind the box.
+  const listOpened = useCallback((element: HTMLDivElement | null) => {
+    listRef.current = element;
+    focusControl(element);
+  }, []);
   const [open, setOpen] = useState(true);
   const [steps, setSteps] = useState<StepState>(() => stepStart(rows.length));
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -186,21 +194,26 @@ export function StepCard({
     setPicking(ownDay);
     setDraft(target.kind === "text" || ownDay ? (saved ?? "") : "");
   };
+  /**
+   * The focus is back in the box before this returns, not after the card has
+   * faded: whatever is typed next belongs there.
+   */
+  const leave = () => {
+    if (!open) return;
+    flushSync(() => setOpen(false));
+    returnFocus.current?.focus();
+    onClose();
+  };
   const close = () => {
     if (!open) return;
     keepDraft();
-    setOpen(false);
-    onClose();
+    leave();
   };
   /** On to the next question, or out after the last one. */
   const advance = () => {
     const next = stepNext(steps);
-    if (next) {
-      show(next);
-      return;
-    }
-    setOpen(false);
-    onClose();
+    if (next) show(next);
+    else leave();
   };
   const moveOn = () => {
     keepDraft();
@@ -310,10 +323,7 @@ export function StepCard({
         aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
         aria-label={row.label}
         className="-mx-3 flex flex-col outline-none"
-        ref={(element) => {
-          if (element && listRef.current !== element) focusControl(element);
-          listRef.current = element;
-        }}
+        ref={listOpened}
         role="listbox"
         tabIndex={0}
       >
@@ -368,7 +378,7 @@ export function StepCard({
         )}
         data-kind={kind}
         data-testid="step-card"
-        finalFocus={phone ? false : returnFocus}
+        finalFocus={false}
         initialFocus={false}
         showCloseButton={false}
         style={{ "--step-keyboard": `${keyboard}px` } as CSSProperties}

@@ -1,5 +1,6 @@
 import { moneyToday, plannerTodoMarker } from "@flaremo/contracts";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import {
   type FormEvent,
   lazy,
@@ -10,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { SendButton } from "@/components/composer/send-button";
 import { errorMessage } from "@/lib/error";
@@ -24,20 +26,29 @@ import {
 } from "@/planner/api";
 import { usePlannerStrings } from "@/planner/strings";
 import { plannerInvalidateAll } from "@/planner/use-planner-actions";
-import { captureAmount, captureDefaultCategory } from "./spend-model";
-import { captureMode, captureTaskWindow } from "./store";
+import {
+  createStepEntry,
+  type StepEntry,
+  stepEntryConfirm,
+  stepEntryStarted,
+} from "./entry";
+import {
+  captureAmount,
+  captureAmountLabel,
+  captureDefaultCategory,
+} from "./spend-model";
+import { captureLineId, captureMode, captureTaskWindow } from "./store";
 import { useCaptureStrings } from "./strings";
 import { useCaptureBoard } from "./use-board";
+import { useCaptureOpenTask } from "./use-open-task";
 
 // The one writing box on the Notes page (fork-owned, docs/fork-customizations.md
 // "One writing box and a slim sidebar"). Note is upstream's composer, untouched;
-// Task and Spend are one line in the same shell. Pressing Add saves at once, then
-// the step card asks the rest.
+// Task and Spend are one line in the same shell. Pressing Add sends it and
+// opens the step card in the same tick, so nothing typed next is lost.
 
 const loadTaskCard = () => import("./task-card");
 const loadSpendCard = () => import("./spend-card");
-const TaskCard = lazy(loadTaskCard);
-const SpendCard = lazy(loadSpendCard);
 const TaskWindow = lazy(() => import("./task-window"));
 
 export function CaptureBox({
@@ -83,84 +94,224 @@ export function CaptureBox({
   );
 }
 
+type Added<What> = { key: number; entry: StepEntry; what: What };
+
+/** A card's code, fetched as the page opens so it is there by the first Enter. */
+function useCard<Card>(load: () => Promise<{ default: Card }>): Card | null {
+  const [card, setCard] = useState<{ Card: Card } | null>(null);
+  useEffect(() => {
+    let here = true;
+    load().then(
+      (module) => here && setCard({ Card: module.default }),
+      () => {}, // Without it a task is still added, only nothing is asked.
+    );
+    return () => {
+      here = false;
+    };
+  }, [load]);
+  return card?.Card ?? null;
+}
+
+/**
+ * What is typed in one line, and the entry whose card is showing. Adding empties
+ * the line and shows the card in the same tick; the create request runs behind.
+ */
+function useLine<What>({
+  hasCard,
+  create,
+  describe,
+  failure,
+  confirm,
+}: {
+  /** The card's code has arrived. */
+  hasCard: boolean;
+  /** Sends the create request; gives the new id. */
+  create: (what: What) => Promise<string>;
+  describe: (what: What) => string;
+  failure: (error: unknown) => string;
+  confirm: (entry: StepEntry, what: What) => void;
+}) {
+  const strings = useCaptureStrings();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState("");
+  const [added, setAdded] = useState<Added<What> | null>(null);
+  // Known before the next render: a second Enter in the same tick adds nothing.
+  const typed = useRef("");
+  /** The entry being asked about; null once its card starts to close. */
+  const asking = useRef<StepEntry | null>(null);
+  const count = useRef(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const write = (value: string) => {
+    typed.current = value;
+    setText(value);
+  };
+  /** Takes an entry's card away; a newer one stays. */
+  const remove = (entry: StepEntry) =>
+    setAdded((current) => (current?.entry === entry ? null : current));
+
+  const start = (what: What, onFail: (error: unknown) => void) => {
+    const entry = createStepEntry(create(what), onFail);
+    stepEntryStarted(entry);
+    return entry;
+  };
+  /** The box is in use, so a toast holds what failed until it is sent again. */
+  const offerAgain = (what: What, error: unknown) => {
+    toast.error(failure(error), {
+      description: describe(what),
+      duration: Number.POSITIVE_INFINITY,
+      closeButton: true,
+      action: {
+        label: strings.retry,
+        onClick: () => {
+          const entry = start(what, (again) => offerAgain(what, again));
+          confirm(entry, what);
+        },
+      },
+    });
+  };
+
+  const add = (what: What) => {
+    const raw = typed.current;
+    const entry = start(what, (error) => {
+      const inUse =
+        typed.current !== "" ||
+        (asking.current !== null && asking.current !== entry);
+      if (!mounted.current || inUse) {
+        if (mounted.current) remove(entry);
+        offerAgain(what, error);
+        return;
+      }
+      const wasOpen = asking.current === entry;
+      asking.current = null;
+      flushSync(() => {
+        remove(entry);
+        write(raw);
+      });
+      if (wasOpen) inputRef.current?.focus();
+      toast.error(failure(error));
+    });
+    asking.current = entry;
+    write("");
+    count.current += 1;
+    setAdded({ key: count.current, entry, what });
+  };
+  const closing = (entry: StepEntry) => {
+    if (asking.current === entry) asking.current = null;
+  };
+  /**
+   * The card's code is not here yet and the owner has moved on (Escape, or the
+   * next thing typed): the card must not jump in later.
+   */
+  const moveOn = () => {
+    if (!added || hasCard) return;
+    closing(added.entry);
+    remove(added.entry);
+    confirm(added.entry, added.what);
+  };
+
+  return {
+    added,
+    typed,
+    add,
+    closing,
+    remove,
+    line: {
+      inputRef,
+      value: text,
+      onChange: (value: string) => {
+        moveOn();
+        write(value);
+      },
+      onEscape: moveOn,
+    },
+  };
+}
+
 function TaskLine({ shown }: { shown: boolean }) {
   const strings = useCaptureStrings();
   const planner = usePlannerStrings();
+  const openTask = useCaptureOpenTask();
   const queryClient = useQueryClient();
   const { today, board } = useCaptureBoard();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState("");
-  const [added, setAdded] = useState<{ id: string; title: string } | null>(
-    null,
-  );
-  useEffect(() => {
-    if (shown) void loadTaskCard();
-  }, [shown]);
+  const TaskCard = useCard(loadTaskCard);
 
-  const add = async () => {
-    const title = text.trim();
-    if (!title) return;
+  const create = async (title: string) => {
     const plan = plannerTodoMarker(today);
-    try {
-      const { task, plan_error } = await plannerCreateTaskRequest({
-        title,
-        today,
-        column: "todo",
-        plan,
+    const { task, plan_error } = await plannerCreateTaskRequest({
+      title,
+      today,
+      column: "todo",
+      plan,
+    });
+    if (plan_error) {
+      // The task is safe, but sits in Backlog until its plan is saved.
+      toast.warning(planner.toast.planNotSaved, {
+        action: {
+          label: planner.toast.retryPlan,
+          onClick: () =>
+            void plannerUpdateTaskRequest(task.id, { today, plan }).then(
+              () => plannerInvalidateAll(queryClient),
+              () => toast.error(planner.toast.planFailed),
+            ),
+        },
       });
-      toast.dismiss(); // an older one would sit on the card on a phone
-      setText("");
-      setAdded({ id: task.id, title: task.title });
-      if (plan_error) {
-        // The task is safe, but sits in Backlog until its plan is saved.
-        toast.warning(planner.toast.planNotSaved, {
-          action: {
-            label: planner.toast.retryPlan,
-            onClick: () =>
-              void plannerUpdateTaskRequest(task.id, { today, plan }).then(
-                () => plannerInvalidateAll(queryClient),
-                () => toast.error(planner.toast.planFailed),
-              ),
-          },
-        });
-      }
-      plannerInvalidateAll(queryClient);
-    } catch (error) {
-      toast.error(
-        plannerErrorMessage(
-          error,
-          planner.toast.addFailed,
-          planner.toast.rateLimited,
-        ),
-      );
     }
+    plannerInvalidateAll(queryClient);
+    return task.id;
   };
+  const confirm = (entry: StepEntry) =>
+    stepEntryConfirm(entry, strings.taskAdded, {
+      label: strings.open,
+      onClick: openTask,
+    });
+  const { added, typed, line, add, closing, remove } = useLine<string>({
+    hasCard: TaskCard !== null,
+    create,
+    describe: (title) => title,
+    failure: (error) =>
+      plannerErrorMessage(
+        error,
+        planner.toast.addFailed,
+        planner.toast.rateLimited,
+      ),
+    confirm,
+  });
 
   return (
     <>
       {shown && (
         <LineBox
-          canSend={text.trim() !== ""}
-          inputRef={inputRef}
+          {...line}
           label={strings.addTask}
           maxLength={2000}
           placeholder={strings.taskPlaceholder}
-          value={text}
-          onAdd={add}
-          onChange={setText}
+          onAdd={() => {
+            const title = typed.current.trim();
+            if (title) add(title);
+          }}
         />
       )}
-      {added && (
-        <Suspense fallback={null}>
-          <TaskCard
-            key={added.id}
-            returnFocus={inputRef}
-            task={added}
-            today={today}
-            weekGoals={board?.week?.goals}
-            onClosed={() => setAdded(null)}
-          />
-        </Suspense>
+      {added && TaskCard && (
+        <TaskCard
+          entry={added.entry}
+          key={added.key}
+          returnFocus={line.inputRef}
+          title={added.what}
+          today={today}
+          weekGoals={board?.week?.goals}
+          onClose={() => {
+            closing(added.entry);
+            confirm(added.entry);
+          }}
+          onClosed={() => remove(added.entry)}
+        />
       )}
     </>
   );
@@ -168,69 +319,71 @@ function TaskLine({ shown }: { shown: boolean }) {
 
 function SpendLine({ shown }: { shown: boolean }) {
   const strings = useCaptureStrings();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState("");
   const [invalid, setInvalid] = useState(false);
-  const [added, setAdded] = useState<{ id: string; amountOre: number } | null>(
-    null,
-  );
-  useEffect(() => {
-    if (shown) void loadSpendCard();
-  }, [shown]);
+  const SpendCard = useCard(loadSpendCard);
 
-  const add = async () => {
-    const ore = captureAmount(text);
-    if (ore === null) {
-      setInvalid(text.trim() !== "");
-      return;
-    }
-    try {
-      const { entry } = await moneyCreateEntryRequest({
-        day: moneyToday(),
-        kind: "spend",
-        category: captureDefaultCategory,
-        amount_ore: ore,
-        note: "",
-      });
-      toast.dismiss(); // an older one would sit on the card on a phone
-      setText("");
-      setAdded({ id: entry.id, amountOre: entry.amount_ore });
-      void queryClient.invalidateQueries({ queryKey: moneyQueryKeys.all });
-    } catch (error) {
-      // The amount stays in the box.
-      toast.error(errorMessage(error, moneyStrings.notSaved));
-    }
+  const create = async (ore: number) => {
+    const { entry } = await moneyCreateEntryRequest({
+      day: moneyToday(),
+      kind: "spend",
+      category: captureDefaultCategory,
+      amount_ore: ore,
+      note: "",
+    });
+    void queryClient.invalidateQueries({ queryKey: moneyQueryKeys.all });
+    return entry.id;
   };
+  const confirm = (entry: StepEntry, ore: number, income = false) => {
+    const amount = captureAmountLabel(ore);
+    stepEntryConfirm(
+      entry,
+      income ? strings.incomeAdded(amount) : strings.spendAdded(amount),
+      { label: strings.open, onClick: () => void navigate({ to: "/money" }) },
+    );
+  };
+  const { added, typed, line, add, closing, remove } = useLine<number>({
+    hasCard: SpendCard !== null,
+    create,
+    describe: captureAmountLabel,
+    failure: (error) => errorMessage(error, moneyStrings.notSaved),
+    confirm,
+  });
 
   return (
     <>
       {shown && (
         <LineBox
-          canSend={text.trim() !== ""}
+          {...line}
           decimal
-          inputRef={inputRef}
           invalid={invalid}
           label={strings.addSpend}
           maxLength={40}
           placeholder={moneyStrings.amountPlaceholder}
-          value={text}
-          onAdd={add}
+          onAdd={() => {
+            const ore = captureAmount(typed.current);
+            if (ore === null) setInvalid(typed.current.trim() !== "");
+            else add(ore);
+          }}
           onChange={(value) => {
-            setText(value);
+            line.onChange(value);
             setInvalid(false);
           }}
         />
       )}
-      {added && (
-        <Suspense fallback={null}>
-          <SpendCard
-            entry={added}
-            key={added.id}
-            returnFocus={inputRef}
-            onClosed={() => setAdded(null)}
-          />
-        </Suspense>
+      {added && SpendCard && (
+        <SpendCard
+          amountOre={added.what}
+          entry={added.entry}
+          key={added.key}
+          returnFocus={line.inputRef}
+          onClose={(income) => {
+            closing(added.entry);
+            confirm(added.entry, added.what, income);
+          }}
+          onClosed={() => remove(added.entry)}
+        />
       )}
     </>
   );
@@ -243,38 +396,30 @@ function LineBox({
   placeholder,
   label,
   maxLength,
-  canSend,
   decimal,
   invalid,
   inputRef,
   onChange,
+  onEscape,
   onAdd,
 }: {
   value: string;
   placeholder: string;
   label: string;
   maxLength: number;
-  canSend: boolean;
   /** An amount: digits on a phone's keyboard. */
   decimal?: boolean;
   invalid?: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   onChange: (value: string) => void;
-  onAdd: () => Promise<void>;
+  onEscape: () => void;
+  onAdd: () => void;
 }) {
-  const [pending, setPending] = useState(false);
-  const busy = useRef(false);
   useEffect(() => inputRef.current?.focus(), [inputRef]);
 
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    // One press, one entry, however fast Enter repeats.
-    if (busy.current) return;
-    busy.current = true;
-    setPending(true);
-    await onAdd();
-    busy.current = false;
-    setPending(false);
+    onAdd();
   };
 
   return (
@@ -283,28 +428,30 @@ function LineBox({
         "paper flex w-full flex-col rounded-xl border border-border/80 bg-card shadow-xs motion-safe:transition-[border-color,box-shadow] motion-safe:duration-200 focus-within:border-[color-mix(in_oklch,var(--input),var(--foreground)_10%)] focus-within:shadow-md",
         invalid && "border-destructive! focus-within:border-destructive!",
       )}
-      onSubmit={(event) => void submit(event)}
+      onSubmit={submit}
     >
       <input
         aria-invalid={invalid || undefined}
         aria-label={label}
         autoComplete="off"
-        className="h-11 w-full min-w-0 bg-transparent px-4 pt-2 pb-1 text-base leading-7 outline-none placeholder:text-muted-foreground md:text-[15px]"
+        className="h-11 w-full min-w-0 bg-transparent px-4 pt-[7px] pb-[9px] text-base leading-7 outline-none placeholder:text-muted-foreground md:text-[15px]"
         data-testid="capture-input"
         enterKeyHint="send"
+        id={captureLineId}
         inputMode={decimal ? "decimal" : undefined}
         maxLength={maxLength}
         placeholder={placeholder}
-        readOnly={pending}
         ref={inputRef}
         type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onEscape();
+        }}
       />
       <div className="flex h-11 items-center justify-end px-2.5">
         <SendButton
-          canSubmit={canSend}
-          isPending={pending}
+          canSubmit={value.trim() !== ""}
           label={label}
           testId="capture-send"
         />

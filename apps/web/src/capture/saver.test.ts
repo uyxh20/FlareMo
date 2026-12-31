@@ -1,4 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
+import { createStepEntry } from "./entry";
 import { createStepSaver } from "./saver";
 
 type Patch = { a?: number; b?: number };
@@ -43,5 +45,46 @@ describe("createStepSaver", () => {
     const saver = createStepSaver<Patch>(() => Promise.reject(new Error("no")));
     saver.save({ a: 1 });
     expect(await saver.flush()).toBe(false);
+  });
+
+  it("waits for the create request, then sends to the id it gave", async () => {
+    let created = (_id: string) => {};
+    const entry = createStepEntry(
+      new Promise<string>((resolve) => {
+        created = resolve;
+      }),
+    );
+    const send = vi.fn(async (_patch: Patch, _id: string) => {});
+    const saver = createStepSaver<Patch>(send, entry);
+    saver.save({ a: 1 });
+    saver.save({ b: 2 });
+    await Promise.resolve();
+    expect(send).not.toHaveBeenCalled();
+    created("tasks/1");
+    expect(await saver.flush()).toBe(true);
+    expect(send.mock.calls).toEqual([[{ a: 1, b: 2 }, "tasks/1"]]);
+  });
+
+  it("drops the answers of something that was never created", async () => {
+    const send = vi.fn(async () => {});
+    const saver = createStepSaver<Patch>(
+      send,
+      createStepEntry(Promise.reject(new Error("offline"))),
+    );
+    saver.save({ a: 1 });
+    expect(await saver.flush()).toBe(true);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("sends what waits behind another change as the page closes", () => {
+    const sent: Patch[] = [];
+    const saver = createStepSaver<Patch>((patch) => {
+      sent.push(patch);
+      return new Promise(() => {});
+    });
+    saver.save({ a: 1 });
+    saver.save({ b: 2 });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sent).toEqual([{ a: 1 }, { b: 2 }]);
   });
 });

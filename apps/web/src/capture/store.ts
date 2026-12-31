@@ -33,3 +33,10 @@ export const captureMode = createValue<CaptureMode>("note");
 
 /** The id of the task whose window is open on the Notes page, or null. */
 export const captureTaskWindow = createValue<string | null>(null);
+
+export const captureLineId = "capture-line";
+
+/** Focuses the line of Task or Spend, whichever shows. */
+export function focusCaptureLine() {
+  document.getElementById(captureLineId)?.focus();
+}

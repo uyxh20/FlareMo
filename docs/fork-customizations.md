@@ -258,11 +258,12 @@ A Money page to log spending and income by hand against monthly targets, with bi
 
 The Notes page has one box to write in, and the sidebar is a short list. Nothing was deleted from upstream: the old sidebar (`flaremo-explorer.tsx`) and the phone drawer are only no longer rendered. No migration.
 
-**The box** (`apps/web/src/capture/`). A switch in the page header, Note, Task or Spend, sets what the box adds. Note is upstream's composer, kept mounted while another mode shows, so drafts and the offline queue are untouched. Task and Spend are one line in the same shell. Enter or the button saves at once, then the step card asks the rest, one question at a time:
+**The box** (`apps/web/src/capture/`). A switch in the page header, Note, Task or Spend, sets what the box adds. Note is upstream's composer, kept mounted while another mode shows, so drafts and the offline queue are untouched. Task and Spend are one line in the same shell. Enter or the button opens the step card in the same tick, with the create request running behind it (`entry.ts`), and the card asks the rest, one question at a time:
 
 - Task: created in To Do through the planner's own API (its history records it), then Goal, Notes, Due date, Priority. Each answer is an ordinary `PATCH`.
 - Spend: logged at Add under Other for today, then Description and Category update that same entry. So closing the card early never loses the amount and nothing is logged twice.
-- Answers are sent one after another (`saver.ts`); one that fails is sent again with the next, and if the last ones fail a toast offers Retry.
+- Made for adding many in a row: type, Enter, Escape, type. The card's code is fetched when the page opens, and the focus is back in the box in the same tick the card starts to close (on a phone too), so no key is lost. If the create fails, the card closes and the text returns to the box; if the box is in use by then, a toast that stays keeps the text and offers Retry.
+- Answers wait for the new id, then are sent one after another (`saver.ts`), and at once if the page is closing; one that fails is sent again with the next, and if the last ones fail a toast offers Retry.
 - Keys: Up and Down, Enter to choose (or skip when nothing is highlighted), Shift+Enter for a new line, Shift+Tab to go back, Escape to close. On a phone the card is a sheet at the foot of the screen, above the keyboard.
 
 **Today**, under the box, lists the open tasks due today, from the board's own cached query. The tick moves a task to Done like the Tasks page does.

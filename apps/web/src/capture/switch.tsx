@@ -1,6 +1,6 @@
 import { focusComposerInput } from "@/lib/composer-focus";
 import { cn } from "@/lib/utils";
-import { captureMode, captureModes } from "./store";
+import { captureMode, captureModes, focusCaptureLine } from "./store";
 import { useCaptureStrings } from "./strings";
 
 // Note | Task | Spend, above the writing box (fork-owned,
@@ -33,6 +33,7 @@ export function CaptureSwitch() {
           onClick={() => {
             // Task and Spend focus their own line as it appears (box.tsx).
             if (name === "note") focusComposerInput();
+            else if (name === mode) focusCaptureLine();
             else captureMode.set(name);
           }}
         >

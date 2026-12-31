@@ -21,6 +21,7 @@ import {
 } from "@/planner/test-render";
 import { CaptureBox } from "./box";
 import { captureMode, captureTaskWindow } from "./store";
+import { CaptureSwitch } from "./switch";
 import { CaptureToday } from "./today-list";
 
 // The capture box, its step card and the Today list with mocked APIs, on a fixed
@@ -136,20 +137,20 @@ const toastAction = (shown: typeof toasts.success) =>
     .action;
 
 let mount: PlannerTestMount;
+const page = () => (
+  <>
+    <CaptureBox visible>
+      <p data-testid="note-composer" />
+    </CaptureBox>
+    <CaptureToday visible />
+  </>
+);
 const render = async () => {
-  mount = plannerTestMount(
-    <>
-      <CaptureBox visible>
-        <p data-testid="note-composer" />
-      </CaptureBox>
-      <CaptureToday visible />
-    </>,
-    {
-      queryClient: new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-      }),
-    },
-  );
+  mount = plannerTestMount(page(), {
+    queryClient: new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    }),
+  });
   await settle();
 };
 const add = async (mode: "task" | "spend", text: string) => {
@@ -426,6 +427,191 @@ describe("the step card of a spend", () => {
     expect(moneyCreateEntryRequest).not.toHaveBeenCalled();
     expect(input().getAttribute("aria-invalid")).toBe("true");
     expect(input().value).toBe("coffee");
+  });
+});
+
+describe("adding several in a row", () => {
+  /** A create request that answers when the test says so. */
+  type Pending = { answer: () => void; fail: () => void };
+  let creates: Pending[];
+  const hold = <T,>(answer: T) =>
+    new Promise<T>((resolve, reject) => {
+      creates.push({
+        answer: () => resolve(answer),
+        fail: () => reject(new Error("offline")),
+      });
+    });
+  const titles = () =>
+    vi.mocked(plannerCreateTaskRequest).mock.calls.map(([body]) => body.title);
+  const enter = () => act(() => input().form?.requestSubmit());
+  const start = async (mode: "task" | "spend") => {
+    await Promise.all([import("./task-card"), import("./spend-card")]);
+    await render();
+    act(() => captureMode.set(mode));
+    await settle();
+  };
+  const answerAll = async () => {
+    for (const create of creates) create.answer();
+    await settle();
+  };
+
+  beforeEach(() => {
+    creates = [];
+    let made = 0;
+    vi.mocked(plannerCreateTaskRequest).mockImplementation((body) => {
+      made += 1;
+      return hold({
+        task: { id: `tasks/${made}`, title: body.title } as never,
+        plan: null,
+      });
+    });
+    vi.mocked(moneyCreateEntryRequest).mockImplementation((body) => {
+      made += 1;
+      return hold({
+        entry: { id: `e${made}`, amount_ore: body.amount_ore } as never,
+      });
+    });
+  });
+
+  it("opens the card, titled, in the tick Enter is pressed", async () => {
+    await start("task");
+    plannerTestType(input(), "Water plants");
+    enter();
+    expect(need("step-card").textContent).toContain("Water plants");
+    expect(need("step-card").contains(document.activeElement)).toBe(true);
+    expect(input().value).toBe("");
+  });
+
+  it("keeps every task of type, Enter, Escape with no pause", async () => {
+    await start("task");
+    for (const title of ["A", "B", "C"]) {
+      // Nothing is waited for: the focus must be in the box already.
+      expect(document.activeElement).toBe(input());
+      typeHere(title);
+      expect(document.activeElement).toBe(input());
+      enter();
+      press("Escape");
+    }
+    expect(titles()).toEqual(["A", "B", "C"]);
+    expect(input().value).toBe("");
+    await answerAll();
+    expect(byId("step-card")).toBeNull();
+    expect(plannerCreateTaskRequest).toHaveBeenCalledTimes(3);
+    expect(plannerUpdateTaskRequest).not.toHaveBeenCalled();
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps every spend of the same sequence", async () => {
+    await start("spend");
+    for (const amount of ["11", "22", "33"]) {
+      expect(document.activeElement).toBe(input());
+      typeHere(amount);
+      enter();
+      press("Escape");
+    }
+    await answerAll();
+    expect(
+      vi
+        .mocked(moneyCreateEntryRequest)
+        .mock.calls.map(([body]) => body.amount_ore),
+    ).toEqual([1100, 2200, 3300]);
+  });
+
+  it("gives the focus back at once however the card closes", async () => {
+    await start("task");
+    const closers = [
+      () => press("Escape"),
+      () => plannerTestClick(need("step-close")),
+      () => {
+        for (let row = 0; row < 4; row += 1) press("Enter");
+      },
+    ];
+    for (const close of closers) {
+      typeHere("T");
+      enter();
+      expect(document.activeElement).not.toBe(input());
+      close();
+      expect(document.activeElement).toBe(input());
+    }
+  });
+
+  it("does not pull the focus back to its list when it is drawn again", async () => {
+    await start("task");
+    typeHere("T");
+    enter();
+    act(() => need("step-close").focus());
+    mount.rerender(page());
+    expect(document.activeElement).toBe(need("step-close"));
+  });
+
+  it("holds answers until the task has an id, then saves them to it", async () => {
+    await start("task");
+    typeHere("First");
+    enter();
+    press("ArrowDown");
+    press("Enter");
+    typeHere("For the first");
+    press("Escape");
+    typeHere("Second");
+    enter();
+    await settle();
+    expect(plannerUpdateTaskRequest).not.toHaveBeenCalled();
+    expect(toasts.success).not.toHaveBeenCalled();
+    await answerAll();
+    const calls = vi.mocked(plannerUpdateTaskRequest).mock.calls;
+    expect(calls.every(([id]) => id === "tasks/1")).toBe(true);
+    expect(Object.assign({}, ...calls.map(([, patch]) => patch))).toEqual({
+      today: TODAY,
+      goal_id: GOAL,
+      notes: "For the first",
+    });
+  });
+
+  it("puts the text back and saves nothing when the create fails", async () => {
+    await start("task");
+    typeHere("Do not lose me");
+    enter();
+    press("ArrowDown");
+    press("Enter");
+    creates[0]?.fail();
+    await settle();
+    expect(byId("step-card")).toBeNull();
+    expect(input().value).toBe("Do not lose me");
+    expect(document.activeElement).toBe(input());
+    expect(toasts.error).toHaveBeenCalledTimes(1);
+    expect(toasts.success).not.toHaveBeenCalled();
+    expect(plannerUpdateTaskRequest).not.toHaveBeenCalled();
+  });
+
+  it("offers a failed task again when the box is already in use", async () => {
+    await start("task");
+    typeHere("Failed one");
+    enter();
+    press("Escape");
+    typeHere("Half of the ne");
+    creates[0]?.fail();
+    await settle();
+    expect(input().value).toBe("Half of the ne");
+    expect(toasts.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ description: "Failed one" }),
+    );
+    const action = toastAction(toasts.error);
+    act(() => action.onClick());
+    expect(titles()).toEqual(["Failed one", "Failed one"]);
+    expect(input().value).toBe("Half of the ne");
+  });
+
+  it("focuses the line when its own tab is pressed again", async () => {
+    await start("task");
+    const header = plannerTestMount(<CaptureSwitch />);
+    for (const mode of ["task", "spend"] as const) {
+      act(() => captureMode.set(mode));
+      act(() => input().blur());
+      plannerTestClick(need(`capture-tab-${mode}`));
+      expect(document.activeElement).toBe(input());
+    }
+    header.unmount();
   });
 });
 
