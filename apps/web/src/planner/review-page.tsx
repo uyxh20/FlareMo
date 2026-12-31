@@ -289,24 +289,26 @@ export function PlannerReviewPage() {
           sidebarCollapsed={sidebarCollapsed}
           title={strings.review.title}
           toggleSidebarCollapsed={toggleSidebarCollapsed}
-          actions={
-            review && (
-              <Button
-                data-testid="planner-review-start-over"
-                disabled={restarting}
-                size="sm"
-                variant="ghost"
-                onClick={() => setConfirming(true)}
-              >
-                {strings.review.startOver}
-              </Button>
-            )
-          }
         />
       )}
     >
       <div className="flex flex-col gap-3 pb-10" data-testid="planner-review">
         {content}
+        {/* At the foot of the page: no page has a header row any more. */}
+        {review && (
+          <div className="pt-6">
+            <Button
+              className="-ms-2.5 text-muted-foreground"
+              data-testid="planner-review-start-over"
+              disabled={restarting}
+              size="sm"
+              variant="ghost"
+              onClick={() => setConfirming(true)}
+            >
+              {strings.review.startOver}
+            </Button>
+          </div>
+        )}
       </div>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent size="sm">

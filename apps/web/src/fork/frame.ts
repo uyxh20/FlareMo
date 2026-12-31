@@ -33,3 +33,15 @@ export function forkFrame(input: {
   const offset = Math.min((free - ANCHOR) / 2, free - BOARD);
   return { gap, offset: Math.max(0, Math.round(offset)) };
 }
+
+/**
+ * Whether a page gets no header row at all. No page shows its title, so the row
+ * is only there for what else sits in it: the Notes page's switch, or a page's
+ * own buttons (the review's Start over, a note's Back).
+ */
+export function forkBareHeader(input: {
+  lead?: unknown;
+  actions?: unknown;
+}): boolean {
+  return input.lead === undefined && !input.actions;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORK_SIDEBAR_WIDTH, forkFrame } from "./frame";
+import { FORK_SIDEBAR_WIDTH, forkBareHeader, forkFrame } from "./frame";
 
 const chrome = 10 + FORK_SIDEBAR_WIDTH + 8;
 const at = (viewport: number) =>
@@ -34,5 +34,19 @@ describe("forkFrame", () => {
       gap: 0,
       offset: 310,
     });
+  });
+});
+
+describe("forkBareHeader", () => {
+  it("gives a page with only a title no header row", () => {
+    expect(forkBareHeader({})).toBe(true);
+    expect(forkBareHeader({ actions: false })).toBe(true);
+    expect(forkBareHeader({ actions: null })).toBe(true);
+  });
+
+  it("keeps the row for the Notes switch and for a page's own buttons", () => {
+    expect(forkBareHeader({ lead: "switch" })).toBe(false);
+    expect(forkBareHeader({ lead: null })).toBe(false);
+    expect(forkBareHeader({ actions: "Start over" })).toBe(false);
   });
 });

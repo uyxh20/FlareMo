@@ -464,10 +464,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             width={effectiveSidebarWidth}
             onResizeStart={startResize}
           />
-          {/* fork: the gap after the sidebar */}
+          {/* fork: the gap after the sidebar; a page scrolls without a scroll bar */}
           <div
             className={cn(
-              "relative flex h-full min-w-0 flex-1 flex-col md:ps-(--fork-gap)",
+              "relative flex h-full min-w-0 flex-1 flex-col md:ps-(--fork-gap) [&_main]:[scrollbar-width:none] [&_main::-webkit-scrollbar]:hidden",
               animating &&
                 "motion-safe:transition-[padding] motion-safe:duration-[400ms] motion-safe:ease-in-out",
             )}
