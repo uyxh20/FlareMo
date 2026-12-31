@@ -505,16 +505,12 @@ a.planner-cell:hover {
   margin-top: 6px;
 }
 /*
- * Every box in a row is as tall as the tallest one; the heading stays on top
- * and the progress bar (with its points) sits at the bottom, so bars line up
- * across columns (fork change, 2026-10-14).
+ * Every box in a row is as tall as the tallest one, with the heading and its
+ * pills at the top (fork change, 2026-10-14; pills since 2026-12-31).
  */
 .planner-yc > .planner-split,
 .planner-yc > .planner-u-add {
   flex: 1 1 auto;
-}
-.planner-u.is-progress .planner-u-h {
-  margin-bottom: auto;
 }
 .planner-u-main {
   flex: 1 1 auto;
@@ -666,17 +662,22 @@ button.planner-yl.planner-ml[aria-expanded="true"]::after {
   align-items: center;
   gap: 8px;
 }
+/* Points: one-line pills, each the full width of its card, cut with "…"
+   (same at year, quarter, month and week; fork change, 2026-12-31). */
 .planner-chips {
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
+  flex-direction: column;
   gap: 4px;
 }
 .planner-chip {
-  max-width: 100%;
+  display: block;
+  width: 100%;
+  min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   font-size: 11px;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -685,66 +686,7 @@ button.planner-yl.planner-ml[aria-expanded="true"]::after {
 }
 .planner-chip[data-struck] {
   text-decoration: line-through;
-}
-/*
- * Quarter and month goals: a five-position progress bar, one position per
- * point (five at most), solid when the point is struck. The points sit under
- * it when their column is lit or followed (fork change, 2026-10-14).
- */
-.planner-bar {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-}
-.planner-bar > i {
-  height: 4px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--foreground) 14%, transparent);
-}
-.planner-bar > i[data-done] {
-  background: var(--foreground);
-}
-.planner-split[data-strong] .planner-bar > i {
-  height: 5px;
-}
-.planner-pts {
-  display: none;
-}
-.planner-pts > span {
-  min-width: 0;
-  overflow-wrap: break-word;
-  hyphens: auto;
-  font-size: 12px;
-  line-height: 1.35;
-  color: var(--muted-foreground);
-}
-.planner-pts > span[data-done] {
-  color: var(--foreground);
-}
-.planner-ymap[data-thread] .planner-yc.is-thread .planner-pts {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.planner-ymap[data-thread] .planner-pts > span:empty {
-  display: none;
-}
-.planner-ymap.is-following .planner-pts {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-/* Following one objective: points cut at two lines, so quarter and month
-   boxes come out the same height (the full text is in the hover hint). */
-.planner-ymap.is-following .planner-pts > span {
-  display: -webkit-box;
-  min-height: calc(2 * 1.35em);
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.planner-ymap.is-following .planner-bar,
-.planner-ymap.is-following .planner-pts {
-  gap: 12px;
+  opacity: 0.6;
 }
 .planner-u.is-progress .planner-u-h {
   align-items: flex-start;
@@ -777,8 +719,12 @@ button.planner-yl.planner-ml[aria-expanded="true"]::after {
   flex-direction: column;
   gap: 8px;
   border-radius: inherit;
-  padding: 10px 34px 11px 12px;
+  padding: 10px 12px 11px;
   text-align: left;
+}
+/* Room for the pencil beside the heading only: the pills run full width. */
+.planner-u-main > .planner-u-h {
+  padding-right: 22px;
 }
 .planner-u-main:hover {
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
@@ -803,15 +749,6 @@ button.planner-yl.planner-ml[aria-expanded="true"]::after {
 .planner-u-edit:focus-visible,
 .planner-yc.is-thread .planner-u-edit {
   opacity: 1;
-}
-@media (max-width: 640px) {
-  .planner-ymap.is-following .planner-bar,
-  .planner-ymap.is-following .planner-pts {
-    gap: 6px;
-  }
-  .planner-pts > span {
-    font-size: 11px;
-  }
 }
 @media (hover: none) {
   .planner-u-edit {

@@ -41,7 +41,6 @@ import { plannerTaskParamFromId } from "./panel-model";
 import { plannerQueryKeys } from "./query-keys";
 import { usePlannerStrings } from "./strings";
 import {
-  PLANNER_MAP_POINTS,
   type PlannerMapGoals,
   type PlannerMapMark,
   type PlannerMapWeek,
@@ -62,7 +61,8 @@ import {
 // weeks; a weekly goal opens a pop-up with its tasks and the goals above it.
 // Picking an objective follows it: only its column is drawn, and the picker
 // switches between them. A phone opens the map following Work. Quarter and
-// month goals show their points as a five-position progress bar; clicking a
+// month goals show their points as the same full-width pills as year goals
+// (2026-12-31; was a five-position progress bar); clicking a
 // quarter goal lights up its column and fades the others (fork change,
 // 2026-10-14). Quarter cards are month-sized, sit beside their quarter's label
 // with no empty band above, and every box in a row is the same height
@@ -601,10 +601,12 @@ export function Split({
 }
 
 /**
- * One part of a split row: a dot and the goal's heading, then its points: as
- * chips (year and week goals) or as a five-position progress bar with the
- * points under it (quarter and month goals). The goal's result or task count
- * is read out but not drawn. A quarter goal that lights up its column gets a
+ * One part of a split row: a dot and the goal's heading, then its points as
+ * one-line pills, the full width of the card, at every level (fork change,
+ * 2026-12-31: replaces the quarter and month five-position progress bar). A
+ * struck point is a struck pill; quarter and month goals still read out how
+ * many points are done. The goal's result or task count is read out but not
+ * drawn. A quarter goal that lights up its column gets a
  * pencil to open the editor.
  */
 export function MapUnit({
@@ -629,11 +631,10 @@ export function MapUnit({
   const text = plannerGoalText(goal);
   const { head, points } = plannerGoalParts(goal);
   const shown = mark ? markText(mark, strings) : null;
-  const slots = points.slice(0, PLANNER_MAP_POINTS);
-  const done = slots.filter((point) => point.struck).length;
+  const done = points.filter((point) => point.struck).length;
   const count =
-    progress && slots.length > 0
-      ? strings.map.pointsDone(done, slots.length)
+    progress && points.length > 0
+      ? strings.map.pointsDone(done, points.length)
       : null;
   const hint = [text, shown?.label, count, goal.note]
     .filter(Boolean)
@@ -647,43 +648,18 @@ export function MapUnit({
         <i aria-hidden="true" className="planner-dot" />
         <span className="planner-u-t">{head}</span>
       </span>
-      {progress ? (
-        <>
-          <span aria-hidden="true" className="planner-bar">
-            {Array.from({ length: PLANNER_MAP_POINTS }, (_, at) => (
-              <i
-                data-done={slots[at]?.struck || undefined}
-                // biome-ignore lint/suspicious/noArrayIndexKey: fixed positions
-                key={at}
-              />
-            ))}
-          </span>
-          <span className="planner-pts">
-            {Array.from({ length: PLANNER_MAP_POINTS }, (_, at) => (
-              <span
-                data-done={slots[at]?.struck || undefined}
-                // biome-ignore lint/suspicious/noArrayIndexKey: fixed positions
-                key={at}
-              >
-                {slots[at]?.text ?? ""}
-              </span>
-            ))}
-          </span>
-        </>
-      ) : (
-        points.length > 0 && (
-          <span aria-hidden="true" className="planner-chips">
-            {points.map((point) => (
-              <span
-                className="planner-chip"
-                data-struck={point.struck || undefined}
-                key={point.text}
-              >
-                {point.text}
-              </span>
-            ))}
-          </span>
-        )
+      {points.length > 0 && (
+        <span aria-hidden="true" className="planner-chips">
+          {points.map((point) => (
+            <span
+              className="planner-chip"
+              data-struck={point.struck || undefined}
+              key={point.text}
+            >
+              {point.text}
+            </span>
+          ))}
+        </span>
       )}
     </>
   );
