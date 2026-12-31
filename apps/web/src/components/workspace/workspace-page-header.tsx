@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
 import { usePageContentWidth } from "@/components/workspace/workspace-layout";
 import type { WorkspaceSidebarContent } from "@/components/workspace/workspace-sidebar";
-import {
-  SidebarToggleSlot,
-  WorkspaceMobileSidebar,
-} from "@/components/workspace/workspace-sidebar";
+import { SidebarToggleSlot } from "@/components/workspace/workspace-sidebar";
+import { ForkPhoneUserMenu } from "@/fork/phone-user-menu"; // fork: no phone drawer
 import { cn } from "@/lib/utils";
 
 export function WorkspacePageHeader({
@@ -13,9 +11,8 @@ export function WorkspacePageHeader({
   actions,
   explorer,
   sidebarCollapsed,
-  mobileSheetOpen,
-  setMobileSheetOpen,
   isScrolled = false,
+  lead,
 }: {
   icon?: ReactNode;
   title: ReactNode;
@@ -27,6 +24,8 @@ export function WorkspacePageHeader({
   /** The shell's toggle owns collapsing; kept for call-site parity. */
   toggleSidebarCollapsed?: () => void;
   isScrolled?: boolean;
+  /** fork: takes the title's place (the Notes page); the title stays for screen readers */
+  lead?: ReactNode;
 }) {
   const contentWidth = usePageContentWidth();
 
@@ -45,17 +44,17 @@ export function WorkspacePageHeader({
         style={{ maxWidth: contentWidth }}
       >
         <SidebarToggleSlot collapsed={sidebarCollapsed} />
-        <WorkspaceMobileSidebar
-          explorer={explorer}
-          open={mobileSheetOpen}
-          onOpenChange={setMobileSheetOpen}
-        />
-
         <div className="flex min-w-0 flex-1 items-center gap-2">
+          {lead}
           {/* min-w-0 on the row as well as the parent: without it the flex
               item keeps its content width and `truncate` on the h1 has nothing
               to shrink into, so a long title ran under the actions. */}
-          <div className="flex min-w-0 items-center gap-2 px-1">
+          <div
+            className={cn(
+              "flex min-w-0 items-center gap-2 px-1",
+              lead !== undefined && "sr-only", // fork
+            )}
+          >
             {/* Ink, not flame: the sidebar row already says where you are
                 in color; the title repeats it quietly. */}
             {icon ? (
@@ -71,10 +70,10 @@ export function WorkspacePageHeader({
             </h1>
           </div>
         </div>
-
         {actions && (
           <div className="flex items-center gap-2 shrink-0">{actions}</div>
         )}
+        <ForkPhoneUserMenu explorer={explorer} /> {/* fork: no phone drawer */}
       </div>
     </header>
   );

@@ -271,7 +271,6 @@ export function PlannerReviewPage() {
 
   return (
     <WorkspaceLayout
-      centerFrame
       contentMaxWidth={1320}
       header={({
         sidebarCollapsed,

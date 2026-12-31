@@ -4,6 +4,7 @@ import {
   CheckSquareIcon,
   CircleAlertIcon,
   FileTextIcon,
+  HashIcon,
   PlusIcon,
   SearchIcon,
   SparklesIcon,
@@ -30,6 +31,11 @@ import {
 } from "@/components/ui/input-group";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  type ForkTagSearch,
+  forkTagCompletion,
+  forkTagHits,
+} from "@/fork/tag-search"; // fork: tags in search
 import { useI18n } from "@/i18n";
 import { formatMemoRelativeTime, memoExcerpt } from "@/lib/memo";
 import { queryKeys } from "@/lib/query-keys";
@@ -49,6 +55,8 @@ export type SpotlightSearchProps = {
   onToggleSemantic?: () => void;
   semanticPending?: boolean;
   isSearching?: boolean;
+  /** fork: typing "#" lists tags */
+  forkTags?: ForkTagSearch;
 };
 
 export function SpotlightSearch({
@@ -65,6 +73,7 @@ export function SpotlightSearch({
   onToggleSemantic,
   semanticPending = false,
   isSearching = false,
+  forkTags,
 }: SpotlightSearchProps) {
   const { locale, t } = useI18n();
   const { theme, setTheme } = useTheme();
@@ -146,6 +155,26 @@ export function SpotlightSearch({
   const actionItems = useMemo<SearchActionItem[]>(() => {
     const items: SearchActionItem[] = [];
     const q = draft.trim();
+
+    // fork: "#" lists tags; choosing one filters the notes by it
+    for (const hit of (forkTags && forkTagHits(forkTags, q)) ?? []) {
+      items.push({
+        id: hit.id,
+        type: "action",
+        title:
+          hit.kind === "tag" ? `#${hit.name}` : (forkTags?.untaggedLabel ?? ""),
+        subtitle:
+          hit.kind === "tag" ? forkTags?.countLabel(hit.count) : undefined,
+        icon: HashIcon,
+        onExecute: () => {
+          onOpenChange(false);
+          if (hit.kind === "tag") forkTags?.onTag(hit.name);
+          else forkTags?.onUntagged();
+        },
+      });
+    }
+
+    if (q === "#" && items.length > 0) return items; // fork: only the tags
 
     if (q) {
       // Primary action: filter timeline
@@ -243,6 +272,7 @@ export function SpotlightSearch({
     return items;
   }, [
     draft,
+    forkTags,
     matchingTasks,
     matchingMemos,
     onQueryChange,
@@ -255,6 +285,14 @@ export function SpotlightSearch({
     theme,
     setTheme,
   ]);
+
+  // fork: a long tag list scrolls with the arrow keys
+  useEffect(() => {
+    if (!open) return;
+    document
+      .getElementById(`spotlight-option-${selectedIndex}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [open, selectedIndex]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown") {
@@ -274,6 +312,13 @@ export function SpotlightSearch({
         onQueryChange(draft);
         onOpenChange(false);
       }
+    } else if (event.key === "Tab" && !event.shiftKey) {
+      // fork: Tab completes the tag
+      const completed = forkTagCompletion(actionItems[selectedIndex]?.id);
+      if (!completed) return;
+      event.preventDefault();
+      setDraft(completed);
+      setSelectedIndex(0);
     } else if (event.key === "Escape") {
       event.preventDefault();
       onOpenChange(false);
@@ -325,7 +370,7 @@ export function SpotlightSearch({
               placeholder={
                 semanticMode
                   ? t("search.semanticPlaceholder")
-                  : t("search.spotlightPlaceholder")
+                  : (forkTags?.placeholder ?? t("search.spotlightPlaceholder"))
               }
               className="h-full border-none bg-transparent px-2 text-sm shadow-none focus-visible:ring-0"
             />

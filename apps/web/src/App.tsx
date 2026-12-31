@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import type { MemoVisibility, Share } from "@/api";
+import { CaptureBox } from "@/capture/box"; // fork: one writing box
+import { CaptureToday } from "@/capture/today-list"; // fork: one writing box
 import { MemoList } from "@/components/memo-list";
 import { PwaUpdatePrompt } from "@/components/pwa-update-prompt";
 import { SpotlightSearch } from "@/components/spotlight-search";
@@ -16,7 +18,9 @@ import { ShortcutsDialog } from "@/components/workspace/shortcuts-dialog";
 import { WorkspaceFilterChips } from "@/components/workspace/workspace-filter-chips";
 import { WorkspaceHeader } from "@/components/workspace/workspace-header";
 import { WorkspaceLayout } from "@/components/workspace/workspace-layout";
+import { useWorkspaceShell } from "@/components/workspace/workspace-shell";
 import { WorkspaceComposer } from "@/components/workspace-composer";
+import { useForkSearchRequests, useForkTagSearch } from "@/fork/search-host"; // fork: search
 import { HealthWeekStrip } from "@/health/week-strip"; // fork: health tracker
 import { useMemoMutations } from "@/hooks/use-memo-mutations";
 import { useWorkspaceFilters } from "@/hooks/use-workspace-filters";
@@ -107,6 +111,9 @@ export function FlareMoApp() {
     shortcutsOpen,
     spotlightOpen,
   } = useWorkspaceShortcuts();
+  // fork: the sidebar's field opens this page's search, which lists tags too
+  const forkTags = useForkTagSearch(useWorkspaceShell().explorer);
+  useForkSearchRequests(() => setSpotlightOpen(true));
   const {
     hardDeleteMutation,
     restoreMutation,
@@ -230,14 +237,18 @@ export function FlareMoApp() {
               {t("space.readonlyNotice")}
             </div>
           )}
-          <WorkspaceComposer
-            visible={view === "all" && !(isReader && space === "team")}
-            composeRequested={composeRequested}
-            space={space}
-            hasTeam={canPublishTeam}
-            tags={stats.tags}
-            captureAvailable={Boolean(captureStatusQuery.data?.available)}
-          />
+          {/* fork: Note, Task and Spend in one box, then today's tasks */}
+          <CaptureBox visible={view === "all"}>
+            <WorkspaceComposer
+              visible={view === "all" && !(isReader && space === "team")}
+              composeRequested={composeRequested}
+              space={space}
+              hasTeam={canPublishTeam}
+              tags={stats.tags}
+              captureAvailable={Boolean(captureStatusQuery.data?.available)}
+            />
+          </CaptureBox>
+          <CaptureToday visible={view === "all" && !hasFilters} />
           {/* fork: health tracker */}
           <HealthWeekStrip visible={view === "all" && !hasFilters} />
           {hasFilters && (
@@ -365,7 +376,7 @@ export function FlareMoApp() {
           {showScrollToTop && (
             <Button
               aria-label={t("common.scrollToTop")}
-              className="fixed bottom-20 end-6 z-30 size-9 rounded-full border border-border/60 bg-background/85 p-0 text-muted-foreground shadow-sm backdrop-blur-md hover:bg-muted hover:text-foreground active:scale-95 motion-safe:animate-scale-in motion-safe:transition-all sm:end-8"
+              className="fixed bottom-[calc(var(--fork-tabs,0px)+5rem)] end-6 z-30 size-9 rounded-full border border-border/60 bg-background/85 p-0 text-muted-foreground shadow-sm backdrop-blur-md hover:bg-muted hover:text-foreground active:scale-95 motion-safe:animate-scale-in motion-safe:transition-all sm:end-8"
               size="icon"
               title={t("common.scrollToTop")}
               type="button"
@@ -378,6 +389,7 @@ export function FlareMoApp() {
         </div>
       </WorkspaceLayout>
       <SpotlightSearch
+        forkTags={forkTags}
         open={spotlightOpen}
         onOpenChange={setSpotlightOpen}
         query={dayFilter ? "" : query}

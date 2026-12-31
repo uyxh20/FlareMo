@@ -305,7 +305,7 @@ export function MoneyContent() {
 export function MoneyPage() {
   return (
     <WorkspaceLayout
-      contentMaxWidth={880}
+      contentMaxWidth={724}
       header={({
         sidebarCollapsed,
         toggleSidebarCollapsed,
@@ -327,7 +327,7 @@ export function MoneyPage() {
       )}
     >
       <div
-        className="@container mx-auto flex w-full max-w-[44rem] flex-col gap-5 pt-2 pb-10"
+        className="@container flex w-full flex-col gap-5 pt-2 pb-10"
         data-testid="money-page"
       >
         <MoneyContent />

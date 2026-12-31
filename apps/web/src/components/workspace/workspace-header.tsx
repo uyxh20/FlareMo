@@ -1,11 +1,14 @@
 import { ArchiveIcon, LayoutGridIcon, Trash2Icon } from "lucide-react";
 import type { MemoSpace } from "@/api";
+import { CaptureCalendar } from "@/capture/calendar-pop"; // fork: one writing box
+import { CaptureSwitch } from "@/capture/switch"; // fork: one writing box
 import type { ExplorerView } from "@/components/flaremo-explorer";
 import { ScopeSwitcher } from "@/components/scope-switcher";
 import { SpotlightSearchTrigger } from "@/components/spotlight-search";
 import { WorkspacePageHeader } from "@/components/workspace/workspace-page-header";
 import type { WorkspaceSidebarContent } from "@/components/workspace/workspace-sidebar";
 import { useI18n } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { PlannerMorningEntry } from "@/planner/morning-entry"; // fork: morning page
 
 /**
@@ -20,7 +23,6 @@ export function WorkspaceHeader({
   isTimelineScrolled,
   mobileSheetOpen,
   setMobileSheetOpen,
-  setQuery,
   setSpace,
   setSpotlightOpen,
   space,
@@ -33,7 +35,8 @@ export function WorkspaceHeader({
   isTimelineScrolled: boolean;
   mobileSheetOpen: boolean;
   setMobileSheetOpen: (open: boolean) => void;
-  setQuery: (q: string) => void;
+  /** Kept for call-site parity; the sidebar's field and the chip clear it (fork). */
+  setQuery?: (q: string) => void;
   setSpace: (space: MemoSpace) => void;
   setSpotlightOpen: (open: boolean) => void;
   /** Kept for call-site parity; archive and trash are sidebar pages now. */
@@ -61,30 +64,27 @@ export function WorkspaceHeader({
       mobileSheetOpen={mobileSheetOpen}
       setMobileSheetOpen={setMobileSheetOpen}
       sidebarCollapsed={sidebarCollapsed}
+      lead={view === "all" ? <CaptureSwitch /> : undefined} // fork
       title={title}
       actions={
-        <>
+        // fork: finger-sized and close together on a phone, beside the switch
+        <div className="flex items-center md:gap-2 max-md:[&_[data-slot=button]]:size-9">
           <ScopeSwitcher
             activeSpace={space}
             team={team}
             onSpaceChange={setSpace}
           />
+          <CaptureCalendar explorer={explorer} /> {/* fork */}
           <PlannerMorningEntry /> {/* fork: morning page */}
-          {/* One search everywhere: the same palette behind a field on wide
-              screens and an icon on narrow ones. */}
-          <SpotlightSearchTrigger
-            className="hidden md:flex"
-            onClick={() => setSpotlightOpen(true)}
-            activeQuery={activeQuery}
-            onClear={() => setQuery("")}
-          />
+          {/* fork: the search field is in the sidebar; the icon stands in for it
+              on a phone and while the sidebar is hidden. */}
           <SpotlightSearchTrigger
             compact
-            className="md:hidden"
+            className={cn(!sidebarCollapsed && "md:hidden")}
             onClick={() => setSpotlightOpen(true)}
             activeQuery={activeQuery}
           />
-        </>
+        </div>
       }
     />
   );

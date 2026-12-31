@@ -1,0 +1,33 @@
+/* The phone tab bar's height, for everything that sits above it (fork-owned,
+   docs/fork-customizations.md "One writing box and a slim sidebar"). Only set
+   while the bar is on the page. */
+@media (max-width: 767.98px) {
+  :root:has([data-fork-tabs]) {
+    --fork-tabs: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Toasts clear the tab bar and the Ask bubble (ask-bubble.tsx), whose place in the
+   corner they would otherwise take. */
+@media (max-width: 767.98px) {
+  :root [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(var(--fork-tabs, 0px) + 12px) !important;
+  }
+  :root:has([data-testid="planner-ask-button"])
+    [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(var(--fork-tabs, 0px) + 4.5rem) !important;
+  }
+}
+@media (min-width: 768px) {
+  :root:has([data-testid="planner-ask-button"])
+    [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: 5.25rem !important;
+  }
+}
+
+/* index.html asks for the whole screen (viewport-fit=cover) so the bar can fill
+   the strip under it; sideways, content stays clear of the notch. */
+body {
+  padding-inline: env(safe-area-inset-left, 0px)
+    env(safe-area-inset-right, 0px);
+}

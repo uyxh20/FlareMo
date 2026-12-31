@@ -43,6 +43,7 @@ import {
   UpdateStatusDialog,
   useUpdateStatus,
 } from "@/components/update-status";
+import { ForkUserMenuItems } from "@/fork/user-menu-items"; // fork: Archive, Bin
 import { useSignOut } from "@/hooks/use-sign-out";
 import { LOCALE_LABELS, type Locale, SUPPORTED_LOCALES, useI18n } from "@/i18n";
 
@@ -54,12 +55,15 @@ export function UserMenu({
   onExport,
   onImportFile,
   onOpenSettings,
+  compact = false,
 }: {
   user?: CurrentFlareMoUser | null;
   /** Data transfer lives here, with the account, not as bare icons. */
   onExport?: () => Promise<void>;
   onImportFile?: (bundle: unknown) => Promise<void>;
   onOpenSettings: () => void;
+  /** fork: only the avatar (the phone's page header) */
+  compact?: boolean;
 }) {
   const { locale, setLocale, t } = useI18n();
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -94,9 +98,11 @@ export function UserMenu({
                     size="xs"
                     src={user.avatar_url}
                   />
-                  <span className="min-w-0 truncate font-medium">
-                    {user.name || user.username || user.email}
-                  </span>
+                  {!compact && (
+                    <span className="min-w-0 truncate font-medium">
+                      {user.name || user.username || user.email}
+                    </span>
+                  )}
                 </>
               ) : (
                 <>
@@ -110,7 +116,9 @@ export function UserMenu({
                   />
                 </>
               )}
-              <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" />
+              {!compact && (
+                <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" />
+              )}
               {unreadCount > 0 && (
                 <span
                   aria-hidden="true"
@@ -220,6 +228,7 @@ export function UserMenu({
               </span>
             )}
           </DropdownMenuItem>
+          <ForkUserMenuItems /> {/* fork: Archive and Bin */}
           {/* Settings-ish rows, then data in and out, then sign out. */}
           <DropdownMenuSeparator />
           {onExport && (

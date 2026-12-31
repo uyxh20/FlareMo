@@ -375,10 +375,22 @@ function PriorityControl({
 // --- Goal ---------------------------------------------------------------------
 
 /** "Work · Ship the launch": the goal's objective, then its title. */
-function goalLabel(goal: PlannerGoalDto, strings: PlannerGoalsStrings): string {
+export function plannerGoalOptionLabel(
+  goal: PlannerGoalDto,
+  strings: PlannerGoalsStrings,
+): string {
   const pillar = goal.pillar ? strings.pillar[goal.pillar] : strings.noPillar;
   const title = goal.title.trim() || goal.lines[0]?.text.trim() || "";
   return title ? `${pillar} · ${title}` : pillar;
+}
+
+/** The goals a task can be given: the week's open ones, in their own order. */
+export function plannerGoalOptions(
+  weekGoals: readonly PlannerGoalDto[],
+): PlannerGoalDto[] {
+  return weekGoals
+    .filter((goal) => goal.status !== "closed")
+    .sort((left, right) => left.sort_order - right.sort_order);
 }
 
 // The goal a task serves is one of the cockpit week's goals, the ones the board
@@ -396,13 +408,7 @@ function GoalControl({
 }) {
   const strings = usePlannerStrings();
   const goalStrings = usePlannerGoalsStrings();
-  const options = useMemo(
-    () =>
-      [...weekGoals]
-        .filter((goal) => goal.status !== "closed")
-        .sort((left, right) => left.sort_order - right.sort_order),
-    [weekGoals],
-  );
+  const options = useMemo(() => plannerGoalOptions(weekGoals), [weekGoals]);
   const current =
     card.goal_id === null
       ? null
@@ -413,7 +419,7 @@ function GoalControl({
     card.goal_id === null
       ? null
       : current
-        ? goalLabel(current, goalStrings)
+        ? plannerGoalOptionLabel(current, goalStrings)
         : strings.panel.otherWeekGoal;
 
   return (
@@ -457,7 +463,7 @@ function GoalControl({
         </DropdownMenuItem>
         {options.length > 0 && <DropdownMenuSeparator />}
         {options.map((goal) => {
-          const label = goalLabel(goal, goalStrings);
+          const label = plannerGoalOptionLabel(goal, goalStrings);
           return (
             <DropdownMenuItem
               className={plannerPillarClass(goal.pillar)}

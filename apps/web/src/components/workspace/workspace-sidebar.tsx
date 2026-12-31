@@ -27,6 +27,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { UserMenu } from "@/components/user-menu";
+import { ForkSlimSidebar } from "@/fork/slim-sidebar"; // fork: slim sidebar
 import { useI18n } from "@/i18n";
 import { dayFilterQuery } from "@/lib/calendar-date";
 import { cn } from "@/lib/utils";
@@ -297,7 +298,8 @@ export function WorkspaceSidebar({
           style={{ width }}
           onScroll={onScroll}
         >
-          <WorkspaceExplorerPanel {...explorer} headerScrolled={scrolled} />
+          {/* fork: the slim sidebar stands in for WorkspaceExplorerPanel */}
+          <ForkSlimSidebar explorer={explorer} headerScrolled={scrolled} />
         </div>
       </aside>
       <div

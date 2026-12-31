@@ -58,7 +58,7 @@ export function PlannerAskBubble() {
       <button
         aria-expanded={ask.open}
         aria-label={label}
-        className="fixed right-4 bottom-4 z-50 flex size-12 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-95 motion-safe:transition-transform sm:right-6 sm:bottom-6"
+        className="fixed right-4 bottom-[calc(var(--fork-tabs,0px)+0.75rem)] z-50 flex size-12 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-95 motion-safe:transition-transform sm:right-6 sm:bottom-6"
         data-testid="planner-ask-button"
         title={label}
         type="button"

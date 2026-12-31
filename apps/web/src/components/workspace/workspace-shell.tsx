@@ -27,6 +27,13 @@ import {
   WorkspaceSidebar,
   type WorkspaceSidebarContent,
 } from "@/components/workspace/workspace-sidebar";
+import {
+  FORK_SIDEBAR_WIDTH,
+  FORK_SIDEBAR_WIDTH_KEY,
+  forkFrame,
+} from "@/fork/frame"; // fork: slim sidebar
+import { ForkPhoneTabs } from "@/fork/phone-tabs"; // fork: phone tab bar
+import { ForkSearchHost } from "@/fork/search-host"; // fork: search on every page
 import { useDataTransfer } from "@/hooks/use-data-transfer";
 import { useMemoMutations } from "@/hooks/use-memo-mutations";
 import { queryKeys } from "@/lib/query-keys";
@@ -43,9 +50,9 @@ const AccountSettingsDialog = lazy(() =>
 
 // Persisted so the desktop sidebar keeps its visibility and width on reload.
 const SIDEBAR_COLLAPSED_KEY = "flaremo.sidebar.collapsed";
-const SIDEBAR_WIDTH_KEY = "flaremo.sidebar.width";
+const SIDEBAR_WIDTH_KEY = FORK_SIDEBAR_WIDTH_KEY; // fork: slim sidebar
 
-/** Widest the sidebar gets, and its default (flomo's sidebar rail). */
+/** Widest the sidebar gets (flomo's sidebar rail). */
 export const WORKSPACE_SIDEBAR_WIDTH = 312;
 /** Narrowest the resize handle allows. */
 export const WORKSPACE_SIDEBAR_MIN_WIDTH = 216;
@@ -86,9 +93,9 @@ function useViewportWidth() {
 function readSidebarWidth() {
   try {
     const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
-    return stored ? clampSidebarWidth(stored) : WORKSPACE_SIDEBAR_WIDTH;
+    return stored ? clampSidebarWidth(stored) : FORK_SIDEBAR_WIDTH; // fork
   } catch {
-    return WORKSPACE_SIDEBAR_WIDTH;
+    return FORK_SIDEBAR_WIDTH; // fork
   }
 }
 
@@ -105,8 +112,6 @@ type WorkspaceShellValue = {
   mobileSheetOpen: boolean;
   setMobileSheetOpen: (open: boolean) => void;
   explorer: WorkspaceSidebarContent;
-  /** Fork: a wide page asks the frame to center around its own width. */
-  setFramePageWidth: (width: number | null) => void;
 };
 
 const WorkspaceShellContext = createContext<WorkspaceShellValue | null>(null);
@@ -166,8 +171,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   // an always-on transition made the layout trail the window edge by 400ms,
   // so narrowing the window felt like the page refused to get narrower.
   const [animating, setAnimating] = useState(false);
-  // Fork: width of a wide page that wants the whole frame centered (review).
-  const [framePageWidth, setFramePageWidth] = useState<number | null>(null);
   const animationTimer = useRef<number | undefined>(undefined);
   const startToggleAnimation = useCallback(() => {
     window.clearTimeout(animationTimer.current);
@@ -190,6 +193,13 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       viewportWidth - FRAME_GUTTER - RESIZER_WIDTH - DEFAULT_CONTENT_MAX_WIDTH,
     ),
   );
+
+  // fork: one left edge for every page, a modest gap after the sidebar
+  const frame = forkFrame({
+    viewport: viewportWidth,
+    chrome: FRAME_GUTTER + effectiveSidebarWidth + RESIZER_WIDTH,
+    collapsed: sidebarCollapsed,
+  });
 
   const setCollapsed = useCallback(
     (next: boolean) => {
@@ -409,7 +419,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       setMobileSheetOpen,
       sidebarCollapsed,
       toggleSidebarCollapsed,
-      setFramePageWidth,
     }),
     [explorer, mobileSheetOpen, sidebarCollapsed, toggleSidebarCollapsed],
   );
@@ -418,26 +427,22 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     <WorkspaceShellContext.Provider value={value}>
       <div className="h-svh overflow-hidden bg-background">
         {/* flomo's frame: [gutter | sidebar | resize handle | 640px column |
-            gutter], centered as one group. The group's offset is computed
-            from the 640px column on every page, so a wider page (the to-do
-            board, articles) grows to the right from the same left edge and
-            the sidebar never moves on navigation. Showing or hiding the
+            gutter], centered as one group. The group's offset is the same on
+            every page (fork: frame.ts), so a wider page (the to-do board,
+            articles) grows to the right from the same left edge and the
+            sidebar never moves on navigation. Showing or hiding the
             sidebar eases its width and the group's offset together. */}
         <div
           className={cn(
-            "flex h-full md:ms-(--frame-offset)",
+            "flex h-full max-md:pb-(--fork-tabs,0px) md:ms-(--frame-offset)", // fork: room for the phone tabs
             animating &&
               "motion-safe:transition-[margin] motion-safe:duration-[400ms] motion-safe:ease-in-out",
           )}
           data-sidebar-collapsed={sidebarCollapsed || undefined}
           style={
             {
-              "--frame-offset": `max(0px, calc((100vw - ${
-                (sidebarCollapsed
-                  ? 0
-                  : FRAME_GUTTER + effectiveSidebarWidth + RESIZER_WIDTH) +
-                (framePageWidth ?? DEFAULT_CONTENT_MAX_WIDTH)
-              }px) / 2))`,
+              "--frame-offset": `${frame.offset}px`, // fork
+              "--fork-gap": `${frame.gap}px`, // fork
             } as CSSProperties
           }
         >
@@ -459,7 +464,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             width={effectiveSidebarWidth}
             onResizeStart={startResize}
           />
-          <div className="relative flex h-full min-w-0 flex-1 flex-col">
+          {/* fork: the gap after the sidebar */}
+          <div
+            className={cn(
+              "relative flex h-full min-w-0 flex-1 flex-col md:ps-(--fork-gap)",
+              animating &&
+                "motion-safe:transition-[padding] motion-safe:duration-[400ms] motion-safe:ease-in-out",
+            )}
+          >
             <SidebarToggle
               animate={animating}
               collapsed={sidebarCollapsed}
@@ -478,6 +490,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </Suspense>
         {/* fork: Ask my diary, on every page beside the sidebar */}
         <PlannerAskBubble />
+        {/* fork: search on every page */}
+        <ForkSearchHost explorer={explorer} />
+        <ForkPhoneTabs /> {/* fork: phone tab bar */}
       </div>
     </WorkspaceShellContext.Provider>
   );

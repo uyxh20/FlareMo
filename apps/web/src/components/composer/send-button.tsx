@@ -16,22 +16,28 @@ export function SendButton({
   isPending = false,
   disabled = false,
   className,
+  label,
+  testId,
 }: {
   canSubmit: boolean;
   isPending?: boolean;
   disabled?: boolean;
   className?: string;
+  /** fork: what a Task or Spend box's button is called */
+  label?: string;
+  testId?: string;
 }) {
   const { t } = useI18n();
   return (
     <Button
-      aria-label={t("composer.send")}
+      aria-label={label ?? t("composer.send")}
       className={cn(
         "group/send size-8 rounded-full disabled:opacity-100",
         !canSubmit &&
           "disabled:bg-none disabled:bg-muted disabled:text-muted-foreground/60 disabled:shadow-none",
         className,
       )}
+      data-testid={testId}
       disabled={isPending || disabled || !canSubmit}
       size="icon-sm"
       type="submit"

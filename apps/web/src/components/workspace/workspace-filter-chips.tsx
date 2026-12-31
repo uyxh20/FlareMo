@@ -1,5 +1,6 @@
 import { CalendarIcon, XIcon } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
+import { ForkQueryChip, ForkTagMenu } from "@/fork/filter-chips"; // fork
 import { useI18n } from "@/i18n";
 import { formatDayTitle } from "@/lib/calendar-date";
 
@@ -45,6 +46,14 @@ export function WorkspaceFilterChips({
           <InfoTip text={t("search.syntaxHint")} />
         </span>
       )}
+      {/* fork: the words searched for */}
+      {query.trim() && !dayFilter && (
+        <ForkQueryChip
+          className={CHIP_CLASS}
+          query={query.trim()}
+          onClear={() => setQuery("")}
+        />
+      )}
       {dayFilter && (
         <button
           aria-label={t("filter.clearDate")}
@@ -68,6 +77,7 @@ export function WorkspaceFilterChips({
           <XIcon aria-hidden="true" className="size-3.5" />
         </button>
       )}
+      {activeTag && <ForkTagMenu tag={activeTag} />} {/* fork */}
       {untagged && (
         <button
           aria-label={t("filter.clearUntagged")}

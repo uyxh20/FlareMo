@@ -36,7 +36,7 @@ export function PlannerAskWindow() {
   return (
     <div
       aria-label={copy.title}
-      className="fixed right-4 bottom-20 z-50 flex h-[min(560px,calc(100dvh-6rem))] w-[min(400px,calc(100vw-2rem))] sm:right-6 sm:bottom-22 sm:h-[min(560px,calc(100dvh-7rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
+      className="fixed right-4 bottom-[calc(var(--fork-tabs,0px)+4.5rem)] z-50 flex h-[min(560px,calc(100dvh-var(--fork-tabs,0px)-5.5rem))] w-[min(400px,calc(100vw-2rem))] sm:right-6 sm:bottom-22 sm:h-[min(560px,calc(100dvh-7rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
       data-testid="planner-ask-window"
       role="dialog"
     >

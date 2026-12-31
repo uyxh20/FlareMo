@@ -19,7 +19,7 @@ import { usePlannerToday } from "./use-planner-clock";
 
 // The planner's links in the explorer sidebar (fork-owned add-on,
 // docs/planning-cockpit-implementation-plan.md, section 5, and
-// docs/planning-cockpit-goals-review.md): Cockpit, Goals and Review, then
+// docs/planning-cockpit-goals-review.md): Tasks, Goals and Review, then
 // Health (Ask my diary is a bubble now, ask-bubble.tsx). They
 // live here so the explorer's edit stays an import plus one element, and they are
 // styled exactly like the explorer's other page links. The cockpit's icon is a
@@ -91,10 +91,16 @@ function usePeriodDue(): boolean {
   return status.data?.any_due ?? false;
 }
 
+/** The dot on Review: a week or a longer period is due and not done. */
+export function usePlannerReviewDue(): boolean {
+  const week = useReviewDue();
+  const period = usePeriodDue();
+  return week || period;
+}
+
 export function PlannerNavLink({ onNavigate }: { onNavigate?: () => void }) {
   const { locale } = useI18n();
-  const due = useReviewDue();
-  const periodDue = usePeriodDue();
+  const due = usePlannerReviewDue();
   return (
     <>
       <PlannerLink
@@ -115,7 +121,7 @@ export function PlannerNavLink({ onNavigate }: { onNavigate?: () => void }) {
         to="/review"
         onNavigate={onNavigate}
       >
-        {(due || periodDue) && (
+        {due && (
           <span
             className="size-2 shrink-0 rounded-full bg-brand-500 dark:bg-brand-400"
             data-testid="planner-review-due"
