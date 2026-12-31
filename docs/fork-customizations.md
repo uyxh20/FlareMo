@@ -13,9 +13,10 @@ Every fork-owned folder or file group, so nothing is a surprise. Generate the ra
 | Where                                                                                                          | What it is                                                                                                                                        |
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/web/src/planner/`                                                                                        | The planning cockpit, Goals and weekly review screens: board, task panel, year map, goals editor, review page, their hooks, strings and tests.    |
-| `apps/web/src/fork/`                                                                                           | Small fork changes to upstream screens: hidden sidebar entries, the `#` tag picker, the product name, the backdate dialog.                        |
+| `apps/web/src/fork/`                                                                                           | Small fork changes to upstream screens: the slim sidebar, the phone's tab bar and the page frame, search from every page, the `#` tag picker, the product name, the backdate dialog.                        |
 | `apps/web/src/health/`                                                                                         | The health tracker screens: week strip, memo labels, Health page.                                                                                 |
 | `apps/web/src/money/`, `packages/domain/src/money/`, `packages/contracts/src/fork-money.ts`, `packages/db/src/schema/fork-money.ts`, `apps/worker/src/routes/money-api.ts` | The money tracker: page, rules, shared types, table mirror and API (section 18). |
+| `apps/web/src/capture/` | The Notes page's writing box: the Note, Task and Spend switch, the step card, the Today list and the calendar pop-up (section 19). |
 | `packages/domain/src/planner/`                                                                                 | Planner logic: plans, board, task history archive, goals, weekly review context and prompts, nightly sync, and the general agent's store, tools and prompts. |
 | `skills/weekly-review`, `period-review`, `ask-my-diary`, `goal-check`                                          | The general agent's skills, uploaded by `scripts/fork/general-agent.ts`. |
 | `packages/domain/src/health/`                                                                                  | Reads health values out of diary entries and keeps the tracker rows in step.                                                                      |
@@ -32,7 +33,7 @@ Every fork-owned folder or file group, so nothing is a surprise. Generate the ra
 | `scripts/fork/pre-merge.mjs` | The quick checks before merging into `main`: `pnpm format:check` and the typecheck of every package the branch touches (and the packages that import it). |
 | `scripts/fork/general-agent.ts`, `agent-eval.ts`                                                               | The general agent's setup (dev or prod) and its eval on dev. |
 | `scripts/fork/review-cascade-sim/run.ts`, `packages/domain/src/planner/review-cascade.ts`, `packages/domain/src/planner/review-as-of.ts`                      | The cascade ladder (the review judged against month, quarter and year goals, on when dev or live sets `FLAREMO_REVIEW_CASCADE=ladder`) and the replay that compares it with today's review on dev, with the agent's view cut at the reviewed Sunday (`FLAREMO_REVIEW_AS_OF=review-week`, dev only). |
-| `tests/e2e/cockpit.spec.ts`, `goals-review.spec.ts`, `fork-ui.spec.ts`                                         | Opt-in browser tests for the fork screens. Written, not run by default.                                                                           |
+| `tests/e2e/capture.spec.ts`, `cockpit.spec.ts`, `goals-review.spec.ts`, `fork-ui.spec.ts`                                         | Opt-in browser tests for the fork screens. Written, not run by default.                                                                           |
 | `docs/fork-*.md`, `docs/planning-cockpit-*.md`                                                                 | The fork's own docs (this file, data sources, dev environment, health tracker, planner plan, goals and review). |
 | `.github/workflows/ci.yml`, `.github/workflows/flaremo-update.yml` | Fork-owned since the v0.26 sync, when upstream deleted its workflows (it now ships templates in `docs/templates/workflows/`). CI runs nightly (skipped when the last 24 hours touched only docs), on pull requests and by hand, with `node --test scripts/fork/*.test.mjs` and `pnpm persistence:check`; the upstream release check runs weekly and its PR text says merging does not deploy. |
 | `.claude/settings.json`, `.cursorrules`                                                                        | Agent settings: ask before raw live writes; editor rules.                             |
@@ -41,6 +42,8 @@ Every fork-owned folder or file group, so nothing is a surprise. Generate the ra
 ## What is customized, and why
 
 ### 1. Five sidebar entries are hidden
+
+Since section 19 the slim sidebar stands in for `flaremo-explorer.tsx`, so this filter only matters if that sidebar is ever brought back; the "On this day" banner part still applies.
 
 The owner does not use **Team projects** (`/team-projects`), **Projects** (`/projects`), **Articles** (`/articles`), **On this day** (`/review/daily`) or **Wander** (`/review/walk`), so their links are gone from the sidebar. The "On this day · N notes from past years" banner at the top of the timeline is hidden too, by `forkOnThisDayBannerHidden` in `sidebar-nav.tsx` (one `&&` hook-in in `use-workspace-queries.ts`, which also stops the request that fed it). The notification bell can still open the On this day page if a daily-review notification arrives. On phones the sidebar is the drawer, which is the same component, so they are gone there too.
 
@@ -159,6 +162,7 @@ The two task reminders above the time horizon in the sidebar ("N item(s) still o
 - The counts come from `GET /api/app/planner/overdue?today=` (`plannerReadOverdue` in `packages/domain/src/planner/overdue.ts`): one SQL count of live tasks that are not done and not dropped, due before today or on today. That is what the cockpit's red due chip means (`plannerIsOverdue`). It only reads: unlike `/board` it never syncs the history archive, so a sidebar that loads on every page never writes to D1. No new table or column.
 - It is a cockpit query (`plannerQueryKeys.overdue`), so a change on the board refreshes it; otherwise it refreshes every minute when the tab comes back.
 - Upstream hook-in: `flaremo-explorer.tsx` imports `PlannerOverdueReminders` instead of `MiniCalendarReminders` and renders it in the same place (two lines). Upstream's component file is untouched. `planner-wiring.test.ts` fails if a merge brings the old component back.
+- Since section 19 the reminder sits in the Notes page's calendar pop-up (`capture/calendar-pop.tsx`).
 - Undo: put the two upstream lines back in `flaremo-explorer.tsx`, then delete `overdue-reminders.tsx`, `overdue.ts`, their tests, the `/overdue` route and its two contract schemas.
 
 ### 9. Search catch-up
@@ -250,11 +254,41 @@ A Money page to log spending and income by hand against monthly targets, with bi
 - Upstream hook-ins (each marked `fork: money tracker`): the route in `router-tree.tsx`, `/money` in `spa-routes.ts` and in `sw.js`, the lazy mount of `/api/app/money` in `apps/worker/src/index.ts`. The sidebar link hangs off the fork's own `planner/nav-link.tsx`, and the contracts re-export off `planner.ts`. `apps/web/src/money/money-wiring.test.ts` fails if one is dropped.
 - Undo: remove those lines and the files in "Where things live", then drop the money rows from `data-sources.ts`, `export.ts`, `probes.ts` and `scripts/persistence-manifest.mjs`. Once the migration has run on a real database, leave it and its tables in place.
 
+### 19. One writing box and a slim sidebar
+
+The Notes page has one box to write in, and the sidebar is a short list. Nothing was deleted from upstream: the old sidebar (`flaremo-explorer.tsx`) and the phone drawer are only no longer rendered. No migration.
+
+**The box** (`apps/web/src/capture/`). A switch in the page header, Note, Task or Spend, sets what the box adds. Note is upstream's composer, kept mounted while another mode shows, so drafts and the offline queue are untouched. Task and Spend are one line in the same shell. Enter or the button saves at once, then the step card asks the rest, one question at a time:
+
+- Task: created in To Do through the planner's own API (its history records it), then Goal, Notes, Due date, Priority. Each answer is an ordinary `PATCH`.
+- Spend: logged at Add under Other for today, then Description and Category update that same entry. So closing the card early never loses the amount and nothing is logged twice.
+- Answers are sent one after another (`saver.ts`); one that fails is sent again with the next, and if the last ones fail a toast offers Retry.
+- Keys: Up and Down, Enter to choose (or skip when nothing is highlighted), Shift+Enter for a new line, Shift+Tab to go back, Escape to close. On a phone the card is a sheet at the foot of the screen, above the keyboard.
+
+**Today**, under the box, lists the open tasks due today, from the board's own cached query. The tick moves a task to Done like the Tasks page does.
+
+**The sidebar** (`fork/slim-sidebar.tsx`) is the user menu, a search field and six links: Notes, Tasks, Goals, Review, Health, Money. "Cockpit" is called "Tasks" wherever it is read; the address stays `/cockpit`, and so do the names in the code. On a phone the same six links are a tab bar (`fork/phone-tabs.tsx`) and the user menu is the avatar at the end of every page's header. Where the rest went:
+
+| Was in the sidebar | Now |
+| --- | --- |
+| Stats, calendar, overdue and due-today reminders | The calendar button in the Notes header |
+| Tags, Untagged | The search: type `#` (Tab completes, Enter filters) |
+| Rename or delete a tag | The "…" beside the tag's chip above the notes |
+| Archive, Trash | The user menu |
+
+**The frame** (`fork/frame.ts`): every page starts at the same left edge, about 54px after the sidebar, and a wide page grows to the right. This replaced the review page's own centering (`centerFrame`).
+
+**Search** opens from every page (`fork/search-host.tsx`); the Notes page keeps its own.
+
+`apps/web/src/capture/capture-wiring.test.ts` fails when a merge drops a hook-in. In the code every one is marked `fork`.
+
+Undo: see "Undoing a change".
+
 ## Upstream files with a hook-in
 
 These are all the upstream files this fork changes, compared with the upstream commit `main` last merged (named on the first line of `packages/domain/src/fork/upstream-manifest.txt`). `packages/domain/src/fork/upstream-hookins.test.ts` fails when a changed upstream file has no row here, or a row names a file that is back to upstream, so the list cannot drift. Line counts: `git diff --numstat <that commit> -- <file>`.
 
-**App code.** Each hook-in below has a wiring test that fails when a merge drops it: `sidebar-nav-wiring`, `tag-picker-wiring`, `product-name-wiring`, `memo-date-wiring`, `file-drop-wiring` and `memo-edit-wiring` in `apps/web/src/fork/`, `health-wiring` in `apps/web/src/health/`, `money-wiring` in `apps/web/src/money/`, `planner-wiring` in `apps/web/src/planner/`, and `packages/domain/src/fork/guards.test.ts` for the nightly planner sync and the `/api/app/planner` mount.
+**App code.** Each hook-in below has a wiring test that fails when a merge drops it: `sidebar-nav-wiring`, `tag-picker-wiring`, `product-name-wiring`, `memo-date-wiring`, `file-drop-wiring` and `memo-edit-wiring` in `apps/web/src/fork/`, `health-wiring` in `apps/web/src/health/`, `money-wiring` in `apps/web/src/money/`, `capture-wiring` in `apps/web/src/capture/`, `planner-wiring` in `apps/web/src/planner/`, and `packages/domain/src/fork/guards.test.ts` for the nightly planner sync and the `/api/app/planner` mount.
 
 | File | Hook-in |
 | --- | --- |
@@ -268,13 +302,19 @@ These are all the upstream files this fork changes, compared with the upstream c
 | `apps/web/src/branding.tsx` | `DEFAULT_BRANDING.product` is the fork constant. |
 | `apps/web/src/components/reading/reading-audio-provider.tsx` | The media-session artist and album read the live product. |
 | `apps/web/src/pages/account/integrations-card.tsx` | The email sender placeholder falls back to the fork constant. |
-| `apps/web/index.html`, `apps/web/public/site.webmanifest`, `apps/web/public/offline.html` | Static text: the title, the Apple web-app title, the manifest name and short name, the offline title. |
+| `apps/web/index.html`, `apps/web/public/site.webmanifest`, `apps/web/public/offline.html` | Static text: the title, the Apple web-app title, the manifest name and short name, the offline title. Section 19: `viewport-fit=cover` in `index.html`, so the phone's tab bar can fill the strip under it. |
 | `apps/web/public/sw.js` | The push fallback title; `cockpit`, `goals`, `weekly-review`, `period-review`, `health`, `money` and `morning` in `privateRoutes` (`review` was already there for the upstream daily review). |
 | `apps/web/src/router-tree.tsx` | Three imports; `...plannerRoutes` (from `apps/web/src/planner/routes.tsx`), `healthRoute` and `moneyRoute` in the workspace shell's children; `...plannerRootRoutes` (the morning page, a full page outside the shell) beside the login route. |
-| `apps/web/src/App.tsx` | One import and `<HealthWeekStrip visible={view === "all" && !hasFilters} />` (with a comment line) after the composer. Ask my diary: the scroll-to-top button moved from `bottom-6` to `bottom-20` so it sits above the bubble (the bubble itself is in `workspace-shell.tsx`). Undo: drop the line and put `bottom-6` back. Task search: two imports, `useNavigate`, `<PlannerTaskSearchResults query={searchQuery} />` in place of upstream's `<TaskSearchResults tasks={matchingTasks} />` (it matches comments too and opens the cockpit), and an `onSelectTask` on `<SpotlightSearch>` that opens the task in the cockpit. Undo: put the upstream line back and drop the rest. |
-| `apps/web/src/components/workspace/workspace-layout.tsx` | Review page spacing: an optional `centerFrame` prop that asks the shell to center the sidebar and a wide page as one group (a `useLayoutEffect` calling `setFramePageWidth`). Undo: drop the prop, the effect and `centerFrame` in `review-page.tsx`. |
-| `apps/web/src/components/workspace/workspace-shell.tsx` | Ask my diary: one import and `<PlannerAskBubble />` after the account dialog, so every page of the workspace shell has the chat bubble in its bottom-right corner (`apps/web/src/planner/ask-bubble.tsx`; it draws nothing where the agent is not set up). Review page spacing: a `framePageWidth` state and `setFramePageWidth` in the shell context; the frame offset uses it instead of the 640px column while a page with `centerFrame` is open. Undo: remove both and use `DEFAULT_CONTENT_MAX_WIDTH` again. |
-| `apps/web/src/components/workspace/workspace-header.tsx` | Morning page (section 13): one import and `<PlannerMorningEntry />` before the search pill: the replay button and the once-a-day gate. |
+| `apps/web/src/App.tsx` | One import and `<HealthWeekStrip visible={view === "all" && !hasFilters} />` (with a comment line) after the composer. Ask my diary: the scroll-to-top button moved from `bottom-6` to `bottom-20` so it sits above the bubble (the bubble itself is in `workspace-shell.tsx`). Undo: drop the line and put `bottom-6` back. Task search: two imports, `useNavigate`, `<PlannerTaskSearchResults query={searchQuery} />` in place of upstream's `<TaskSearchResults tasks={matchingTasks} />` (it matches comments too and opens the cockpit), and an `onSelectTask` on `<SpotlightSearch>` that opens the task in the cockpit. Undo: put the upstream line back and drop the rest. Section 19: `<CaptureBox>` around `<WorkspaceComposer>`, `<CaptureToday>` after it, `useForkSearchRequests` and `useForkTagSearch` (passed to `<SpotlightSearch>` as `forkTags`), and the scroll-to-top button's offset adds the tab bar's height. |
+| `apps/web/src/components/workspace/workspace-shell.tsx` | Ask my diary: one import and `<PlannerAskBubble />` after the account dialog, so every page of the workspace shell has the chat bubble in its bottom-right corner (`apps/web/src/planner/ask-bubble.tsx`; it draws nothing where the agent is not set up). Section 19: the sidebar's default width and its storage key, the frame's offset and gap from `forkFrame` (`apps/web/src/fork/frame.ts`), room for the phone's tab bar, `<ForkSearchHost>` and `<ForkPhoneTabs />`. Undo: drop those and compute `--frame-offset` from `DEFAULT_CONTENT_MAX_WIDTH` again. |
+| `apps/web/src/components/workspace/workspace-header.tsx` | Morning page (section 13): one import and `<PlannerMorningEntry />` before the search pill: the replay button and the once-a-day gate. Section 19: `<CaptureSwitch />` as the header's `lead` on Notes, `<CaptureCalendar />` before the morning button, the search pill gone (it is in the sidebar; the icon stays for phones and a hidden sidebar), so `setQuery` is unused. |
+| `apps/web/src/components/workspace/workspace-page-header.tsx` | Section 19: a `lead` that takes the title's place (the title stays for screen readers), `<ForkPhoneUserMenu>` at the end, and no drawer button. Undo: drop both and put `<WorkspaceMobileSidebar>` back. |
+| `apps/web/src/components/workspace/workspace-sidebar.tsx` | Section 19: `<ForkSlimSidebar>` in place of `<WorkspaceExplorerPanel>`. Undo: swap it back. |
+| `apps/web/src/components/workspace/workspace-filter-chips.tsx` | Section 19: one import, `<ForkQueryChip>` (the words searched for) and `<ForkTagMenu>` (rename and delete beside the active tag). |
+| `apps/web/src/components/spotlight-search.tsx` | Section 19: an optional `forkTags` prop: "#" lists tags, Tab completes one, and the placeholder; the highlighted row scrolls into view. Without the prop only the scrolling differs from upstream. |
+| `apps/web/src/components/user-menu.tsx` | Section 19: an optional `compact` prop (only the avatar) and `<ForkUserMenuItems />` (Archive, Trash). |
+| `apps/web/src/components/composer/send-button.tsx` | Section 19: optional `label` and `testId` props. |
+| `apps/web/src/lib/composer-focus.ts` | Section 19: the box goes back to Note before the note composer is focused. |
 | `apps/web/src/components/memo-card.tsx` | One import and `<HealthMemoLabels memo={memo} />` under the card body. Memo editing (section 17): one import, `useForkEditFiles`, a `forkSave` that applies file changes before `saveEditing`, `forkEditDraftContent(memo)` and `forkFiles.reset()` in `startEditing`, and three props on `<MemoCardEditor>`. |
 | `apps/web/src/components/memo-card/memo-card-editor.tsx` | Memo editing (section 17): one import, two optional props (`forkAttachments`, `forkFiles`), the drop props and overlay on the root, `<ForkEditTagChips>` and `<ForkEditFileChips>` under the editor, `<ForkEditAddFileButton>` first in the footer. |
 | `apps/web/src/components/workspace-composer.tsx` | Memo editing (section 17): one import; `createMemoAndSchedule` catches `ForkAttachmentUploadError`, keeps the saved note, shows the Retry toast and skips the success toast. |
@@ -310,7 +350,8 @@ These are all the upstream files this fork changes, compared with the upstream c
 | `apps/worker/src/mcp-streamable.test.ts` | The six fork task tools added to the expected `tools/list`. |
 | `apps/worker/src/api/branding.test.ts`, `apps/worker/src/scheduled.test.ts` | Expectations for the default name, plus one case that clearing the custom name restores it. |
 | `tests/e2e/branding.spec.ts` | Expectations for the new name: the login text. Not run. |
-| `playwright.config.ts` | `cockpit`, `fork-ui`, `goals-review` and `review-voice` added to the `memo-ui` project's `testMatch` alternation. |
+| `tests/e2e/workspace-helpers.ts`, `tests/e2e/workspace-shell.spec.ts`, `tests/e2e/memo-flow.spec.ts` | Expectations for section 19: the search trigger and its placeholder, the frame's measures, the tab bar instead of the drawer. Not run. |
+| `playwright.config.ts` | `capture`, `cockpit`, `fork-ui`, `goals-review` and `review-voice` added to the `memo-ui` project's `testMatch` alternation. |
 | `scripts/persistence-manifest.mjs` | The planner and health tables in `RESTORE_TABLES`. |
 | `scripts/e2e-server.mjs` | `FLAREMO_REVIEW_AI:off` in the test bindings, so the weekly review e2e runs on the page's own drafts instead of waiting on Workers AI. |
 | `AGENTS.md` | A "Fork: shipping to live" section at the top; the production-deploy lines and the workflow line point at `scripts/fork/prod-deploy.mjs`; "Fork: QA rules and what enforces them" at the end lists the QA skills and the rule table. |
@@ -333,6 +374,8 @@ All new, none in conflict with anything upstream ships.
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `docs/fork-docs-index.md` | The map of every doc in the repo and outside it, with how current each one is. |
 | `apps/web/src/fork/sidebar-nav.tsx`                                                  | `forkHiddenSidebarRoutes` and `ForkSidebarNav`.                                                                                                                                                                                                |
+| `apps/web/src/capture/` | Section 19. `box.tsx`, `switch.tsx`, `store.ts` (the mode); `step-card.tsx`, `step-model.ts`, `saver.ts`, `task-card.tsx`, `spend-card.tsx`, `spend-model.ts` (the step card); `today-list.tsx`, `today-model.ts`, `use-board.ts`, `task-window.tsx`, `use-open-task.ts` (Today); `calendar-pop.tsx`, `strings.ts` and the tests. |
+| `apps/web/src/fork/slim-sidebar.tsx`, `phone-tabs.tsx`, `phone-tabs.css`, `phone-user-menu.tsx`, `user-menu-items.tsx`, `use-phone.ts`, `frame.ts`, `search-host.tsx`, `tag-search.ts`, `filter-chips.tsx`, `strings.ts` | Section 19: the sidebar, the phone's tab bar and user menu, the frame's measures, search from every page with tags in it, the search and tag chips. |
 | `apps/web/src/fork/tag-picker.ts` | `FORK_TAG_PICKER_LIMIT` (500), the tag list's row limit. Since the v0.26 sync upstream ships its own keyboard tag picker, so this is all that is left of the fork's. |
 | `apps/web/src/fork/*.test.ts(x)`                                                     | Unit tests for all of the above, plus `sidebar-nav-wiring.test.ts` and `tag-picker-wiring.test.ts`, which fail when an upstream sync drops a hook-in. `test-render.tsx` is their small jsdom helper (not imported by the app).                 |
 | `tests/e2e/fork-ui.spec.ts`                                                          | Playwright cases for both changes (see below).                                                                                                                                                                                                 |
@@ -402,6 +445,8 @@ The cockpit's rules used to be written twice, once for the server and once for t
 
 **Bring one sidebar entry back.** Delete its line in `forkHiddenSidebarRoutes`. Nothing else needs to change: its `<Link>` block is still in `flaremo-explorer.tsx`. Set `forkOnThisDayBannerHidden` to `false` to bring the banner back. To drop the whole change, revert the three-line hook-in (and the `use-workspace-queries.ts` line) and delete `sidebar-nav.tsx` and its two tests.
 
+**One writing box and slim sidebar.** The parts come apart. Old sidebar and drawer: `<WorkspaceExplorerPanel>` back in `workspace-sidebar.tsx`, `<WorkspaceMobileSidebar>` back in `workspace-page-header.tsx`, the search pill back in `workspace-header.tsx`, and `ForkPhoneTabs` out of `workspace-shell.tsx`. The box: unwrap `<WorkspaceComposer>` and drop `<CaptureToday>` in `App.tsx`, and the `lead` and `<CaptureCalendar>` in `workspace-header.tsx`. The name: `names` in `planner/nav-label.ts`. To drop all of it, revert the "Section 19" parts of the hook-in table and delete `apps/web/src/capture/` and the section's files in `apps/web/src/fork/`. Tasks and spends made with it are ordinary ones and stay.
+
 **Drop the tag list limit.** Pass no third argument to `filterTagSuggestions` in `use-composer-suggestions.ts` (back to upstream's six rows) and delete `tag-picker.ts` and its tests.
 
 **Product name.** Set `FORK_PRODUCT_NAME` back to `"FlareMo"` (and the static copy listed under "To change the name again") to return to the upstream name in one step. To drop the hook-ins entirely, revert the upstream hunks in the table above, then delete `apps/worker/src/fork/product-name*`, `apps/web/src/fork/product-name*` and `packages/contracts/src/fork-brand.ts`. The i18n hook is the only one that touches every translated string, so revert `i18n.tsx` first.
@@ -436,13 +481,13 @@ The cockpit's rules used to be written twice, once for the server and once for t
 ## Checks
 
 ```sh
-pnpm exec vitest run apps/web/src/fork apps/web/src/planner/planner-wiring.test.ts apps/web/src/health/health-wiring.test.ts apps/worker/src/fork packages/domain/src/fork packages/domain/src/memo-backdate.test.ts
+pnpm exec vitest run apps/web/src/fork apps/web/src/capture apps/web/src/planner/planner-wiring.test.ts apps/web/src/health/health-wiring.test.ts apps/worker/src/fork packages/domain/src/fork packages/domain/src/memo-backdate.test.ts
 ```
 
 The Playwright spec is registered in the opt-in `memo-ui` project and, like every e2e spec here, is written but not run by the agent that added it (AGENTS.md: e2e is opt-in). When the maintainer asks for it:
 
 ```sh
-pnpm exec playwright test --project=memo-ui tests/e2e/fork-ui.spec.ts
+pnpm exec playwright test --project=memo-ui tests/e2e/fork-ui.spec.ts tests/e2e/capture.spec.ts
 ```
 
 ## Planner history archive: durability notes

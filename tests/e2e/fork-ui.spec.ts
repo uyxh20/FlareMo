@@ -2,8 +2,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { E2E_BASE_URL } from "./auth-fixture";
 import { startWithCleanClientState } from "./workspace-helpers";
 
-// The fork's small UI changes (docs/fork-customizations.md): three sidebar
-// entries hidden, and the "#" tag picker in the memo composer made scrollable
+// The fork's small UI changes (docs/fork-customizations.md): the slim
+// sidebar, and the "#" tag picker in the memo composer made scrollable
 // and keyboard-driven. Registered in the opt-in memo-ui project through the
 // regex in playwright.config.ts and, like every e2e spec here, written to be run
 // only when the maintainer asks for it (AGENTS.md: e2e is opt-in).
@@ -14,30 +14,29 @@ const E2E_COOKIE_MUTATION_OPTIONS = {
   headers: { origin: E2E_BASE_URL },
 };
 
-test("the sidebar hides Team projects, Projects, Articles, On this day and Wander but keeps the rest", async ({
-  page,
-}) => {
+test("the sidebar is a search field and six links", async ({ page }) => {
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: /^(Navigation|导航)$/ });
-  await expect(
-    nav.getByRole("link", { name: /^(All memos|全部记录)$/ }),
-  ).toBeVisible();
-  await expect(
-    nav.getByRole("link", { name: /^(Cockpit|驾驶舱)$/ }),
-  ).toBeVisible();
-  await expect(
-    nav.getByRole("link", { name: /^(Memory|记忆)$/ }),
-  ).toBeVisible();
-
-  for (const route of [
-    "/team-projects",
-    "/projects",
-    "/articles",
-    "/review/daily",
-    "/review/walk",
+  await expect(page.getByTestId("side-search")).toBeVisible();
+  const nav = page.getByTestId("side-nav");
+  await expect(nav.getByRole("link")).toHaveCount(6);
+  for (const name of [
+    /^(Notes|记录)$/,
+    /^(Tasks|任务)$/,
+    /^(Goals|目标)$/,
+    /^(Review|复盘)/,
+    /^Health$/,
+    /^Money$/,
   ]) {
-    await expect(nav.locator(`a[href="${route}"]`)).toHaveCount(0);
+    await expect(nav.getByRole("link", { name })).toBeVisible();
   }
+
+  // The field opens the search from any page, not only from Notes.
+  await nav.getByRole("link", { name: /^Money$/ }).click();
+  await expect(page).toHaveURL(/\/money$/);
+  await page.getByTestId("side-search").click();
+  await expect(
+    page.getByPlaceholder(/搜索或 #标签|Search or #tag/),
+  ).toBeVisible();
 });
 
 test("the hidden pages still open by their URL", async ({ page }) => {

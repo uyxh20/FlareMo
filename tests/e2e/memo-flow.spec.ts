@@ -679,50 +679,41 @@ test("keeps the mobile navigation usable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
 
-  // Archive and trash are sidebar pages; the sheet carries them below the
-  // tags.
-  await page
-    .getByRole("button", { name: /toggle sidebar|切换侧边栏/i })
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("link", { name: /^(archive|归档)$/i })
-    .click();
+  // Six tabs along the bottom; everything rarer is behind the avatar.
+  const tabs = page.getByTestId("phone-tabs");
+  await expect(tabs.getByRole("link")).toHaveCount(6);
+  const menu = page
+    .getByRole("button", { name: /E2E Owner|Kim/i })
+    .filter({ visible: true })
+    .first();
+  await menu.click();
+  await page.getByRole("menuitem", { name: /^(archive|归档)$/i }).click();
   await expect(page).toHaveURL(/view=archived/);
 
+  await menu.click();
+  await page.getByRole("menuitem", { name: /^(bin|trash|回收站)$/i }).click();
+  await expect(page).toHaveURL(/view=trashed/);
+
+  // Every tag is in the search.
   await page
-    .getByRole("button", { name: /toggle sidebar|切换侧边栏/i })
+    .getByRole("button", { name: /search notes|搜索记录/i })
+    .filter({ visible: true })
     .click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: /navigation|导航/i }),
-  ).toBeVisible();
-  const scroller = page.getByTestId("mobile-sidebar-scroll");
-  await expect
-    .poll(() =>
-      scroller.evaluate((element) => ({
-        overflowY: getComputedStyle(element).overflowY,
-        scrollable: element.scrollHeight > element.clientHeight,
-      })),
-    )
-    .toEqual({ overflowY: "auto", scrollable: true });
-  await scroller.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-  });
-  // The bottom of the drawer (archive and trash, below the tag list) stays
-  // reachable; language, export and import live in the account menu at the
-  // top.
-  await expect(
-    page.getByRole("dialog").getByRole("link", { name: /^(trash|回收站)$/i }),
-  ).toBeInViewport();
-  await scroller.evaluate((element) => {
-    element.scrollTop = 0;
-  });
+  await page.keyboard.type("#mobile1");
   await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /E2E Owner|Kim/i })
+    .getByRole("option", { name: /#mobile1\b/ })
     .first()
     .click();
+  await expect(page).toHaveURL(/tag=mobile1/);
+
+  // The bar stays put and nothing is wider than the phone.
+  await expect(tabs).toBeInViewport();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await menu.click();
   await expect(
     page.getByRole("menuitem", { name: /export|导出/i }),
   ).toBeVisible();

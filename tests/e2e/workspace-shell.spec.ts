@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-// The workspace frame follows flomo: [gutter | sidebar | resize handle |
-// 640px column] centered as one group; ⌘\ hides the sidebar (a menu button in
-// the page header shows it again); the handle resizes it between 216px and
-// 312px; below 768px the sidebar is a drawer.
+// The workspace frame: [gutter | sidebar | resize handle | gap | page] with one
+// left edge for every page (fork: apps/web/src/fork/frame.ts); ⌘\ hides the
+// sidebar (a menu button in the page header shows it again); the handle resizes
+// it between 216px (the fork's default) and 312px; below 768px a tab bar takes
+// its place.
 
 test.use({ viewport: { width: 1120, height: 725 } });
 
@@ -16,7 +17,7 @@ async function openTimeline(page: import("@playwright/test").Page) {
     if (!sessionStorage.getItem("shell-e2e-init")) {
       sessionStorage.setItem("shell-e2e-init", "1");
       localStorage.setItem("flaremo.sidebar.collapsed", "0");
-      localStorage.removeItem("flaremo.sidebar.width");
+      localStorage.removeItem("flaremo.sidebar.slim-width");
     }
   });
   await page.goto("/");
@@ -32,41 +33,43 @@ const box = (page: import("@playwright/test").Page, selector: string) =>
       return { x: Math.round(rect.x), width: Math.round(rect.width) };
     });
 
-test("centers sidebar and column as one group and keeps it across pages", async ({
+test("starts every page at the same left edge, a small gap after the sidebar", async ({
   page,
 }) => {
   await openTimeline(page);
-  // 1120 wide: (1120 - (10 + 312 + 8 + 640)) / 2 = 75, as on flomo.
-  expect(await box(page, "aside")).toEqual({ x: 85, width: 312 });
-  expect(await box(page, "main")).toEqual({ x: 405, width: 640 });
+  // Gutter 10, sidebar 216, handle 8, gap 36.
+  expect(await box(page, "aside")).toEqual({ x: 10, width: 216 });
+  expect(await box(page, "main")).toEqual({ x: 270, width: 640 });
 
-  const sidebar = page.locator("aside aside").first();
+  const sidebar = page.getByTestId("fork-sidebar");
   await sidebar.evaluate((element) => {
     (window as unknown as { shellSidebar: Element }).shellSidebar = element;
   });
   await page
-    .getByRole("navigation", { name: /navigation|导航/i })
-    .getByRole("link", { name: /to-dos|待办/i })
+    .getByTestId("side-nav")
+    .getByRole("link", { name: /^(Tasks|任务)$/ })
     .click();
-  await expect(page).toHaveURL(/\/projects/);
+  await expect(page).toHaveURL(/\/cockpit/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(
     await page.evaluate(
       () =>
         (window as unknown as { shellSidebar: Element }).shellSidebar ===
-        document.querySelector("aside aside"),
+        document.querySelector('[data-testid="fork-sidebar"]'),
     ),
   ).toBe(true);
   // The wide board grows to the right from the same left edge.
-  expect(await box(page, "aside")).toEqual({ x: 85, width: 312 });
-  expect((await box(page, "main")).x).toBe(405);
+  expect(await box(page, "aside")).toEqual({ x: 10, width: 216 });
+  expect((await box(page, "main")).x).toBe(270);
 
   const centers = await page.evaluate(() => {
     const center = (element: Element | null | undefined) => {
       const rect = element?.getBoundingClientRect();
       return rect ? rect.y + rect.height / 2 : Number.NaN;
     };
-    const sidebarHeader = document.querySelector("aside aside > header");
+    const sidebarHeader = document.querySelector(
+      '[data-testid="fork-sidebar"] > header',
+    );
     const pageHeader = [...document.querySelectorAll("header")].find(
       (header) => !header.closest("aside"),
     );
@@ -86,8 +89,8 @@ test("hides with the shortcut, shows again from the toggle, and eases both ways"
   await page.keyboard.press("ControlOrMeta+Backslash");
   const show = page.getByRole("button", { name: showName });
   await expect(show).toBeVisible();
-  // Hidden: the 640px column alone is centered.
-  await expect.poll(() => box(page, "main")).toEqual({ x: 240, width: 640 });
+  // Hidden: the page keeps one left edge of its own.
+  await expect.poll(() => box(page, "main")).toEqual({ x: 150, width: 640 });
   await page.reload();
   await expect(page.getByRole("button", { name: showName })).toBeVisible();
 
@@ -108,9 +111,9 @@ test("hides with the shortcut, shows again from the toggle, and eases both ways"
     });
     return widths;
   });
-  // Grows through intermediate widths (an animation, not a jump) to 312.
-  expect(frames.some((width) => width > 20 && width < 290)).toBe(true);
-  expect(frames.at(-1)).toBe(312);
+  // Grows through intermediate widths (an animation, not a jump) to 216.
+  expect(frames.some((width) => width > 20 && width < 200)).toBe(true);
+  expect(frames.at(-1)).toBe(216);
   for (let index = 1; index < frames.length; index += 1) {
     expect(frames[index]).toBeGreaterThanOrEqual(frames[index - 1] ?? 0);
   }
@@ -169,45 +172,47 @@ test("resizes the sidebar between 216 and 312 px and remembers the width", async
   const x = handle.x + handle.width / 2;
   await page.mouse.move(x, 300);
   await page.mouse.down();
-  await page.mouse.move(x - 40, 300);
+  await page.mouse.move(x + 56, 300);
   expect((await box(page, "aside")).width).toBe(272);
-  await page.mouse.move(x - 150, 300);
+  await page.mouse.move(x + 200, 300);
+  expect((await box(page, "aside")).width).toBe(312);
+  await page.mouse.move(x - 60, 300);
   expect((await box(page, "aside")).width).toBe(216);
+  await page.mouse.move(x + 56, 300);
   await page.mouse.up();
   await page.reload();
   await expect(page.locator("#flaremo-composer-input")).toBeVisible();
-  expect((await box(page, "aside")).width).toBe(216);
+  expect((await box(page, "aside")).width).toBe(272);
 });
 
-test("uses the drawer below 768px", async ({ page }) => {
+test("has a tab bar instead of the sidebar below 768px", async ({ page }) => {
   await openTimeline(page);
+  await expect(page.getByTestId("phone-tabs")).toHaveCount(0);
   await page.setViewportSize({ width: 767, height: 725 });
   await expect(page.getByTestId("sidebar-resizer")).toBeHidden();
-  await page
-    .getByRole("button", { name: /toggle sidebar|切换侧边栏/i })
-    .click();
-  await expect(page.getByTestId("mobile-sidebar-scroll")).toBeVisible();
+  await expect(page.getByTestId("fork-sidebar")).toBeHidden();
+  await expect(page.getByTestId("phone-tabs").getByRole("link")).toHaveCount(6);
 });
 
-test("gives way to a narrowing window instantly: sidebar first, then the column", async ({
+test("gives way to a narrowing window instantly: the gap first, then the column", async ({
   page,
 }) => {
   await openTimeline(page);
   const layout = async () => ({
-    sidebar: (await box(page, "aside")).width,
+    left: (await box(page, "main")).x,
     main: (await box(page, "main")).width,
   });
   // No transition on window resize: the new geometry must land within a
   // frame or two. A 300ms ceiling distinguishes that from the 400ms
   // show/hide transition without depending on React's commit timing.
-  const expectLayout = (expected: { sidebar: number; main: number }) =>
+  const expectLayout = (expected: { left: number; main: number }) =>
     expect.poll(layout, { timeout: 300 }).toEqual(expected);
   await page.setViewportSize({ width: 900, height: 725 });
-  await expectLayout({ sidebar: 242, main: 640 });
+  await expectLayout({ left: 260, main: 640 });
   await page.setViewportSize({ width: 800, height: 725 });
-  await expectLayout({ sidebar: 216, main: 566 });
+  await expectLayout({ left: 256, main: 544 });
   await page.setViewportSize({ width: 1120, height: 725 });
-  await expectLayout({ sidebar: 312, main: 640 });
+  await expectLayout({ left: 270, main: 640 });
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

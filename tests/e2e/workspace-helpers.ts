@@ -9,12 +9,14 @@ import { expect, type Page } from "@playwright/test";
  * time the shell changes there is one place to update instead of eight.
  */
 
-/** The trigger that opens the spotlight search dialog: a field on wide
- *  screens, an icon on narrow ones. Both stay in the DOM, so pick the one
- *  the current viewport shows. */
+/** The trigger that opens the spotlight search dialog: the sidebar's field on
+ *  wide screens, an icon in the header on narrow ones (and while the sidebar is
+ *  hidden). Pick the one the current viewport shows. */
 export function searchTrigger(page: Page) {
   return page
-    .getByRole("button", { name: /搜索记录|Search notes/i })
+    .getByRole("button", {
+      name: /搜索记录|Search notes|搜索或|Search or #tag/i,
+    })
     .filter({ visible: true })
     .first();
 }
@@ -26,23 +28,16 @@ export function searchTrigger(page: Page) {
  * which is exactly what the old inline input did on every keystroke: the
  * query lands in the workspace state and filters the visible memos.
  *
- * While a query is active the trigger renders as the query chip plus a clear
- * button instead of the "Search notes" button, so an active query is cleared
- * first. Without that, a second search in the same test could never find the
- * trigger.
+ * An active query is cleared first, so each search starts from every note.
  */
 export async function searchTimeline(page: Page, query: string) {
-  const clear = page.getByRole("button", {
-    name: /清除搜索|Clear search/i,
-  });
+  const clear = clearSearch(page);
   if (await clear.count()) {
     await clear.first().click();
   }
   await searchTrigger(page).click();
   const dialog = page.locator('[role="dialog"]:visible').last();
-  const input = dialog.getByPlaceholder(
-    /搜索记录、任务、操作|Search notes, tasks, actions/i,
-  );
+  const input = dialog.getByPlaceholder(/搜索或 #标签|Search or #tag/i);
   await expect(input).toBeVisible();
   await input.fill(query);
   await input.press("Enter");
@@ -50,12 +45,14 @@ export async function searchTimeline(page: Page, query: string) {
   await expect(dialog).toHaveCount(0);
 }
 
-/** Clear the active search query through the trigger's inline clear button. */
+/** The search chip above the notes; it carries the words and clears them. */
+function clearSearch(page: Page) {
+  return page.getByRole("button", { name: /^(清除搜索|Clear search)/i });
+}
+
+/** Clear the active search query through its chip. */
 export async function clearTimelineSearch(page: Page) {
-  await page
-    .getByRole("button", { name: /清除搜索|Clear search/i })
-    .first()
-    .click();
+  await clearSearch(page).first().click();
 }
 
 /**
@@ -150,7 +147,7 @@ export async function startWithCleanClientState(page: Page) {
 export function mobileSearchInput(page: Page) {
   // Narrow layouts expose a trigger that opens the spotlight palette; the
   // input inside is identified by its placeholder, not an aria-label.
-  return page.getByPlaceholder(/搜索记录|Search notes/i);
+  return page.getByPlaceholder(/搜索或 #标签|Search or #tag/i);
 }
 
 /**
