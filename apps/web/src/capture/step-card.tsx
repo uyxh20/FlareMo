@@ -201,7 +201,8 @@ export function StepCard({
   const leave = () => {
     if (!open) return;
     flushSync(() => setOpen(false));
-    returnFocus.current?.focus();
+    // Not on a phone: focus there brings the keyboard back up over the page.
+    if (!phone) returnFocus.current?.focus();
     onClose();
   };
   const close = () => {
