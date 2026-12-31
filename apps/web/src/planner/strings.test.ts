@@ -27,7 +27,7 @@ function read(root: unknown, path: string): Leaf {
 
 describe("plannerStringsFor", () => {
   it("speaks Chinese for zh-CN and English for every other app language", () => {
-    expect(plannerStringsFor("zh-CN").title).toBe("驾驶舱");
+    expect(plannerStringsFor("zh-CN").title).toBe("任务");
     for (const locale of ["en-US", "ja", "fr", "es", "ko", "ru", "ar"]) {
       expect(plannerStringsFor(locale)).toBe(en);
     }
@@ -58,10 +58,10 @@ describe("plannerStringsFor", () => {
   });
 
   it("names the page and the nav link the same", () => {
-    expect(en.nav).toBe("Cockpit");
-    expect(en.title).toBe("Cockpit");
-    expect(zh.nav).toBe("驾驶舱");
-    expect(zh.title).toBe("驾驶舱");
+    expect(en.nav).toBe("Tasks");
+    expect(en.title).toBe("Tasks");
+    expect(zh.nav).toBe("任务");
+    expect(zh.title).toBe("任务");
     // The link reads the name from its own tiny module, not from this dictionary.
     expect(plannerNavLabelFor("en-US")).toBe(en.nav);
     expect(plannerNavLabelFor("zh-CN")).toBe(zh.nav);

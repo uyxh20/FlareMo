@@ -40,7 +40,7 @@ test("the cockpit deep link opens the board and survives a refresh", async ({
   await seedBoard(page);
   await page.goto("/cockpit");
   await expect(
-    page.getByRole("heading", { level: 1, name: /^(驾驶舱|Cockpit)$/ }),
+    page.getByRole("heading", { level: 1, name: /^(任务|Tasks)$/ }),
   ).toBeVisible();
   for (const name of Object.values(COLUMN)) {
     await expect(column(page, name)).toBeVisible();
@@ -49,7 +49,7 @@ test("the cockpit deep link opens the board and survives a refresh", async ({
 
   await page.reload();
   await expect(
-    page.getByRole("heading", { level: 1, name: /^(驾驶舱|Cockpit)$/ }),
+    page.getByRole("heading", { level: 1, name: /^(任务|Tasks)$/ }),
   ).toBeVisible();
   await expect(column(page, COLUMN.todo)).toBeVisible();
 });
@@ -59,7 +59,7 @@ test("the sidebar links to the cockpit", async ({ page }) => {
   await seedBoard(page);
   await page.goto("/");
   await page
-    .getByRole("link", { name: /^(驾驶舱|Cockpit)$/ })
+    .getByRole("link", { name: /^(任务|Tasks)$/ })
     .first()
     .click();
   await expect(page).toHaveURL(/\/cockpit$/);
@@ -248,17 +248,13 @@ test("a column's + closes when left empty and keeps what is typed", async ({
   await expect(input).toBeVisible();
 
   // Leaving it empty closes it.
-  await page
-    .getByRole("heading", { level: 1, name: /^(驾驶舱|Cockpit)$/ })
-    .click();
+  await page.getByRole("heading", { level: 1, name: /^(任务|Tasks)$/ }).click();
   await expect(input).toHaveCount(0);
 
   // Leaving it with text keeps the text, so nothing typed is lost.
   await page.getByRole("button", { name: ADD_BUTTON.doing }).click();
   await input.fill("half typed");
-  await page
-    .getByRole("heading", { level: 1, name: /^(驾驶舱|Cockpit)$/ })
-    .click();
+  await page.getByRole("heading", { level: 1, name: /^(任务|Tasks)$/ }).click();
   await expect(input).toHaveValue("half typed");
   await input.press("Escape");
   await expect(input).toHaveCount(0);

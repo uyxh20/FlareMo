@@ -481,7 +481,7 @@ const en: PlannerGoalsStrings = {
     taskAddedNoGoal:
       "Task added to the backlog, but not linked to this goal. Link it from the task.",
     addTaskFailed: "Couldn't add the task.",
-    openCockpit: "Open in cockpit",
+    openCockpit: "Open in Tasks",
     editGoal: "Edit goal",
     view: "View",
     timeline: "Timeline",
@@ -826,7 +826,7 @@ const zhCN: PlannerGoalsStrings = {
     taskAdded: "任务已加入待规划",
     taskAddedNoGoal: "任务已加入待规划，但没有关联到这个目标。请在任务里关联。",
     addTaskFailed: "任务添加失败。",
-    openCockpit: "在驾驶舱打开",
+    openCockpit: "在任务中打开",
     editGoal: "编辑目标",
     view: "视图",
     timeline: "时间线",

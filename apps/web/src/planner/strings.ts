@@ -356,7 +356,7 @@ const en: PlannerStrings = {
     todo: "Tasks you have decided to do next.",
     doing: "Drag a card here when you start it.",
     done: "Finished tasks stay here for two weeks.",
-    other: "Tasks with a status the cockpit does not know.",
+    other: "Tasks with a status this page does not know.",
   },
   droppedEmpty: "Nothing has been dropped.",
   drag: {

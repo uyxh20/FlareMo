@@ -8,7 +8,7 @@
 // every page load. The pages read their titles from here, so a link and its page
 // can never name it differently.
 
-const names = { en: "Cockpit", zhCN: "驾驶舱" } as const;
+const names = { en: "Tasks", zhCN: "任务" } as const;
 const goalsNames = { en: "Goals", zhCN: "目标" } as const;
 const reviewNames = { en: "Review", zhCN: "复盘" } as const;
 const askNames = { en: "Ask my diary", zhCN: "问日记" } as const;

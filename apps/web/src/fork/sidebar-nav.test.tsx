@@ -10,7 +10,7 @@ function Item({ to, label }: { to?: string; label: string }) {
 
 /** A component that has no `to`, like the cockpit link. */
 function Custom() {
-  return <a href="/cockpit">Cockpit</a>;
+  return <a href="/cockpit">Tasks</a>;
 }
 
 const html = (nav: React.ReactElement) => renderToStaticMarkup(nav);
@@ -93,7 +93,7 @@ describe("ForkSidebarNav", () => {
         <Item label="Projects" to="/projects" />
       </ForkSidebarNav>,
     );
-    expect(markup).toContain("Cockpit");
+    expect(markup).toContain("Tasks");
     expect(markup).toContain("Memory");
     expect(markup).not.toContain("Projects");
   });
