@@ -60,7 +60,7 @@ test("a bad Goals address shows the year instead of an error", async ({
   }
 });
 
-test("the Year map follows one pillar and opens a month's weeks", async ({
+test("the Year map follows one pillar and lists its weeks", async ({
   page,
 }) => {
   await page.goto("/goals?year=2026");
@@ -73,10 +73,7 @@ test("the Year map follows one pillar and opens a month's weeks", async ({
   await expect(work).toHaveAttribute("aria-pressed", "true");
   await expect(map).toHaveClass(/is-following/);
 
-  const january = page.getByRole("button", { name: /January|一月/ });
-  await expect(january).toHaveAttribute("aria-expanded", "false");
-  await january.click();
-  await expect(january).toHaveAttribute("aria-expanded", "true");
+  // Following one pillar lists every week: no month to open first.
   await expect(
     page.getByRole("link", { name: /Week 1$|第 1 周/ }),
   ).toBeVisible();

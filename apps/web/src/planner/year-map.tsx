@@ -6,13 +6,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PencilIcon, PlusIcon } from "lucide-react";
-import {
-  type CSSProperties,
-  type FormEvent,
-  Fragment,
-  type ReactNode,
-  useState,
-} from "react";
+import { type FormEvent, Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,9 +53,10 @@ import {
 // The north star spans the top; the year and quarter goals are the coloured
 // cards; months and weeks are plain cards under them. Each month folds out its
 // weeks; a weekly goal opens a pop-up with its tasks and the goals above it.
-// Picking an objective follows it: only its column is drawn, and the picker
-// switches between them. A phone opens the map following Work. Quarter and
-// month goals show their points as the same full-width pills as year goals
+// Picking an objective follows it: the grid gives way to PlannerFollowMap,
+// that objective's year goal as a band and its quarters, months and weeks side
+// by side (2026-12-31), and the picker switches between them. A phone opens
+// the map following Work. Quarter and month goals show their points as the same tick list as year goals
 // (2026-12-31; was a five-position progress bar); clicking a
 // quarter goal lights up its column and fades the others (fork change,
 // 2026-10-14). Quarter cards are month-sized, sit beside their quarter's label
@@ -124,11 +119,6 @@ export function PlannerYearMap({
       return next;
     });
 
-  // Following one objective shows only its column; the picker switches it.
-  const style: CSSProperties | undefined = follow
-    ? { gridTemplateColumns: "44px minmax(0, 1fr)" }
-    : undefined;
-
   const cell = (
     pillar: PlannerPillar,
     children: ReactNode,
@@ -139,7 +129,6 @@ export function PlannerYearMap({
         "planner-yc",
         quarter && "is-quarter",
         plannerPillarClass(pillar),
-        follow === pillar && "is-on",
         lit === pillar && "is-thread",
       )}
       key={pillar}
@@ -160,8 +149,7 @@ export function PlannerYearMap({
     const unit = (goal: PlannerGoalDto) => {
       const edit = () => onEdit({ kind: "edit", goal });
       // A quarter goal lights up its column; its pencil opens the editor.
-      // Following one objective, the column is already lit: a click edits.
-      const threads = level === "quarter" && goal.pillar && !follow;
+      const threads = level === "quarter" && goal.pillar;
       return (
         <MapUnit
           goal={goal}
@@ -206,7 +194,7 @@ export function PlannerYearMap({
             level === "quarter",
           ),
         )}
-        {!follow && goals.loose.length > 0 && (
+        {goals.loose.length > 0 && (
           <>
             <span />
             <Split current={current} span strong={strong}>
@@ -289,24 +277,11 @@ export function PlannerYearMap({
           <span className="planner-u planner-u-empty">
             {week.kind === "future" || week.kind === "now"
               ? strings.map.notPlanned
-              : follow
-                ? strings.goals.noGoal
-                : strings.goals.noGoalsSet}
+              : strings.goals.noGoalsSet}
           </span>
         </div>
       </Fragment>
     );
-    // Following one objective: only its goals, never the ones with none.
-    if (follow) {
-      const mine = week.goals.byPillar[follow];
-      if (mine.length === 0) return empty;
-      return (
-        <Fragment key={week.monday}>
-          {label}
-          {cell(follow, split(mine))}
-        </Fragment>
-      );
-    }
     if (plannerMapIsEmpty(week.goals)) return empty;
     return (
       <Fragment key={week.monday}>
@@ -360,170 +335,184 @@ export function PlannerYearMap({
         </fieldset>
         {toolbar}
       </div>
-      <div className="overflow-x-auto pb-1">
-        <div
-          className={cn("planner-ymap", follow && "is-following")}
-          data-testid="planner-year-map"
-          data-thread={lit ?? undefined}
-          style={style}
-        >
-          <span className="planner-yl is-star">{strings.goals.northStar}</span>
-          <div className="planner-span">
-            {map.northStar ? (
-              <button
-                className="planner-ystar"
-                title={strings.editor.edit(strings.goals.northStar)}
-                type="button"
-                onClick={() =>
-                  map.northStar && onEdit({ kind: "edit", goal: map.northStar })
-                }
-              >
-                {plannerGoalText(map.northStar)}
-              </button>
-            ) : (
-              <button
-                className="planner-ystar planner-theme-add"
-                type="button"
-                onClick={() =>
-                  onEdit({
-                    kind: "new",
-                    level: "north_star",
-                    periodStart: null,
-                    pillar: null,
-                  })
-                }
-              >
-                {strings.goals.noNorthStar}
-              </button>
+      {follow ? (
+        <PlannerFollowMap
+          map={map}
+          pillar={follow}
+          progress={progress}
+          strings={strings}
+          onEdit={onEdit}
+          onOpenGoal={setPopGoal}
+        />
+      ) : (
+        <div className="overflow-x-auto pb-1">
+          <div
+            className="planner-ymap"
+            data-testid="planner-year-map"
+            data-thread={lit ?? undefined}
+          >
+            <span className="planner-yl is-star">
+              {strings.goals.northStar}
+            </span>
+            <div className="planner-span">
+              {map.northStar ? (
+                <button
+                  className="planner-ystar"
+                  title={strings.editor.edit(strings.goals.northStar)}
+                  type="button"
+                  onClick={() =>
+                    map.northStar &&
+                    onEdit({ kind: "edit", goal: map.northStar })
+                  }
+                >
+                  {plannerGoalText(map.northStar)}
+                </button>
+              ) : (
+                <button
+                  className="planner-ystar planner-theme-add"
+                  type="button"
+                  onClick={() =>
+                    onEdit({
+                      kind: "new",
+                      level: "north_star",
+                      periodStart: null,
+                      pillar: null,
+                    })
+                  }
+                >
+                  {strings.goals.noNorthStar}
+                </button>
+              )}
+            </div>
+            {map.theme && themeRow(<span />, map.theme, () => {})}
+            {periodRow(
+              <span className="planner-yl is-period">
+                {strings.goals.year(map.year)}
+              </span>,
+              map.goals,
+              true,
+              false,
+              (pillar) => ({
+                kind: "new",
+                level: "year",
+                periodStart: map.start,
+                pillar,
+              }),
             )}
-          </div>
-          {map.theme && themeRow(<span />, map.theme, () => {})}
-          {periodRow(
-            <span className="planner-yl is-period">
-              {strings.goals.year(map.year)}
-            </span>,
-            map.goals,
-            true,
-            false,
-            (pillar) => ({
-              kind: "new",
-              level: "year",
-              periodStart: map.start,
-              pillar,
-            }),
-          )}
-          {map.quarters.map((quarter) => {
-            const qlabel = (
-              <span className="planner-yl is-period planner-qlab">
-                {strings.goals.quarter(quarter.quarter)}
-              </span>
-            );
-            return (
-              <Fragment key={quarter.quarter}>
-                {/* Quarters only have pillar goals: no "+" for a theme line. An
+            {map.quarters.map((quarter) => {
+              const qlabel = (
+                <span className="planner-yl is-period planner-qlab">
+                  {strings.goals.quarter(quarter.quarter)}
+                </span>
+              );
+              return (
+                <Fragment key={quarter.quarter}>
+                  {/* Quarters only have pillar goals: no "+" for a theme line. An
                   old theme still shows in its band; otherwise the quarter's
                   label sits beside its cards, like a month's. */}
-                {quarter.theme && themeRow(qlabel, quarter.theme)}
-                {periodRow(
-                  quarter.theme ? <span /> : qlabel,
-                  quarter.goals,
-                  false,
-                  false,
-                  (pillar) => ({
-                    kind: "new",
-                    level: "quarter",
-                    periodStart: quarter.start,
-                    pillar,
-                  }),
-                  "quarter",
-                )}
-                {quarter.months.map((month) => {
-                  const mondays = month.weeks.map((week) => week.monday);
-                  const allOpen =
-                    mondays.length > 0 && mondays.every((day) => open.has(day));
-                  const name = strings.monthsLong[month.month] ?? "";
-                  return (
-                    <Fragment key={month.month}>
-                      {periodRow(
-                        <button
-                          aria-expanded={allOpen}
-                          aria-label={
-                            allOpen
-                              ? strings.map.closeWeeks(name)
-                              : strings.map.openWeeks(name)
-                          }
-                          className={cn(
-                            "planner-yl planner-ml",
-                            month.current && "is-now",
-                          )}
-                          type="button"
-                          onClick={() =>
-                            setOpen((current) =>
-                              plannerToggleMonthWeeks(current, mondays),
-                            )
-                          }
+                  {quarter.theme && themeRow(qlabel, quarter.theme)}
+                  {periodRow(
+                    quarter.theme ? <span /> : qlabel,
+                    quarter.goals,
+                    false,
+                    false,
+                    (pillar) => ({
+                      kind: "new",
+                      level: "quarter",
+                      periodStart: quarter.start,
+                      pillar,
+                    }),
+                    "quarter",
+                  )}
+                  {quarter.months.map((month) => {
+                    const mondays = month.weeks.map((week) => week.monday);
+                    const allOpen =
+                      mondays.length > 0 &&
+                      mondays.every((day) => open.has(day));
+                    const name = strings.monthsLong[month.month] ?? "";
+                    return (
+                      <Fragment key={month.month}>
+                        {periodRow(
+                          <button
+                            aria-expanded={allOpen}
+                            aria-label={
+                              allOpen
+                                ? strings.map.closeWeeks(name)
+                                : strings.map.openWeeks(name)
+                            }
+                            className={cn(
+                              "planner-yl planner-ml",
+                              month.current && "is-now",
+                            )}
+                            type="button"
+                            onClick={() =>
+                              setOpen((current) =>
+                                plannerToggleMonthWeeks(current, mondays),
+                              )
+                            }
+                          >
+                            {strings.months[month.month]}
+                          </button>,
+                          month.goals,
+                          false,
+                          month.current,
+                          (pillar) => ({
+                            kind: "new",
+                            level: "month",
+                            periodStart: month.start,
+                            pillar,
+                          }),
+                          "month",
+                        )}
+                        <span />
+                        <fieldset
+                          aria-label={strings.map.weeksOf(name)}
+                          className="planner-span planner-wstrip"
                         >
-                          {strings.months[month.month]}
-                        </button>,
-                        month.goals,
-                        false,
-                        month.current,
-                        (pillar) => ({
-                          kind: "new",
-                          level: "month",
-                          periodStart: month.start,
-                          pillar,
-                        }),
-                        "month",
-                      )}
-                      <span />
-                      <fieldset
-                        aria-label={strings.map.weeksOf(name)}
-                        className="planner-span planner-wstrip"
-                      >
-                        {month.weeks.map((week) => {
-                          const lines = plannerCellLines(
-                            week.monday,
-                            currentWeek,
-                            week.record,
-                            plannerMapIsEmpty(week.goals)
-                              ? 0
-                              : plannerPillars.reduce(
-                                  (sum, pillar) =>
-                                    sum + week.goals.byPillar[pillar].length,
-                                  week.goals.loose.length,
-                                ),
-                            strings,
-                          );
-                          return (
-                            <button
-                              aria-label={lines.join(", ")}
-                              aria-pressed={open.has(week.monday)}
-                              className="planner-wchip"
-                              data-kind={week.kind}
-                              data-testid="planner-week-cell"
-                              key={week.monday}
-                              title={lines.join("\n")}
-                              type="button"
-                              onClick={() => toggleWeek(week.monday)}
-                            >
-                              <b>{strings.weekCode(week.number)}</b>
-                              <span>{shortDay(week.monday, strings)}</span>
-                            </button>
-                          );
-                        })}
-                      </fieldset>
-                      {month.weeks
-                        .filter((week) => open.has(week.monday))
-                        .map(weekRows)}
-                    </Fragment>
-                  );
-                })}
-              </Fragment>
-            );
-          })}
+                          {month.weeks.map((week) => {
+                            const lines = plannerCellLines(
+                              week.monday,
+                              currentWeek,
+                              week.record,
+                              plannerMapIsEmpty(week.goals)
+                                ? 0
+                                : plannerPillars.reduce(
+                                    (sum, pillar) =>
+                                      sum + week.goals.byPillar[pillar].length,
+                                    week.goals.loose.length,
+                                  ),
+                              strings,
+                            );
+                            return (
+                              <button
+                                aria-label={lines.join(", ")}
+                                aria-pressed={open.has(week.monday)}
+                                className="planner-wchip"
+                                data-kind={week.kind}
+                                data-testid="planner-week-cell"
+                                key={week.monday}
+                                title={lines.join("\n")}
+                                type="button"
+                                onClick={() => toggleWeek(week.monday)}
+                              >
+                                <b>{strings.weekCode(week.number)}</b>
+                                <span>{shortDay(week.monday, strings)}</span>
+                              </button>
+                            );
+                          })}
+                        </fieldset>
+                        {month.weeks
+                          .filter((week) => open.has(week.monday))
+                          .map(weekRows)}
+                      </Fragment>
+                    );
+                  })}
+                </Fragment>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
       <TaskPop
         goal={popGoal}
         map={map}
@@ -536,6 +525,229 @@ export function PlannerYearMap({
           onEdit({ kind: "edit", goal });
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * The Year map following one objective (fork change, 2026-12-31): the year
+ * goal is a band across the top; under it each quarter sits beside its months,
+ * and each month beside its weeks, so a row reads from the quarter to the week
+ * that serves it. Every week is listed: planned ones as cards, a run of
+ * unplanned ones as one quiet line. On a narrow screen it is one column, the
+ * weeks indented under their month.
+ */
+function PlannerFollowMap({
+  map,
+  pillar,
+  progress,
+  strings,
+  onEdit,
+  onOpenGoal,
+}: {
+  map: PlannerYearMapData;
+  pillar: PlannerPillar;
+  progress: (goal: PlannerGoalDto) => { total: number; done: number };
+  strings: PlannerGoalsStrings;
+  onEdit: Edit;
+  onOpenGoal: (goal: PlannerGoalDto) => void;
+}) {
+  const name = strings.pillar[pillar];
+  const cards = (
+    goals: PlannerGoalDto[],
+    options: { strong?: boolean; current?: boolean; counted?: boolean },
+    add: PlannerGoalEditorTarget,
+  ) =>
+    goals.length > 0 ? (
+      <Split
+        current={options.current ?? false}
+        strong={options.strong ?? false}
+      >
+        {goals.map((goal) => (
+          <MapUnit
+            goal={goal}
+            key={goal.id}
+            mark={plannerMapMark(goal)}
+            progress={options.counted}
+            strings={strings}
+            onClick={() => onEdit({ kind: "edit", goal })}
+          />
+        ))}
+      </Split>
+    ) : (
+      <button
+        aria-label={`${strings.editor.add} · ${name}`}
+        className="planner-fv-add"
+        title={`${strings.editor.add} · ${name}`}
+        type="button"
+        onClick={() => onEdit(add)}
+      >
+        <PlusIcon aria-hidden="true" className="size-3.5" />
+        {strings.editor.add}
+      </button>
+    );
+  const weekLink = (week: PlannerMapWeek, withDay: boolean) => (
+    <Link
+      aria-label={strings.map.openWeek(strings.week(week.number))}
+      className={cn("planner-fv-wl", week.kind === "now" && "is-now")}
+      key={week.monday}
+      search={{ week: week.monday }}
+      to="/goals"
+    >
+      <b>{strings.weekCode(week.number)}</b>
+      {withDay && <span>{shortDay(week.monday, strings)}</span>}
+    </Link>
+  );
+  /** A month's weeks: planned ones as cards, each run of the rest as a line. */
+  const weeks = (all: PlannerMapWeek[]) => {
+    const rows: ReactNode[] = [];
+    let run: PlannerMapWeek[] = [];
+    let runText = "";
+    const flush = () => {
+      const first = run[0];
+      if (!first) return;
+      rows.push(
+        <div className="planner-fv-none" key={`none-${first.monday}`}>
+          <span className="planner-fv-codes">
+            {run.map((week) => weekLink(week, false))}
+          </span>
+          <span>{runText}</span>
+        </div>,
+      );
+      run = [];
+    };
+    for (const week of all) {
+      const mine = week.goals.byPillar[pillar];
+      if (mine.length === 0) {
+        const text =
+          week.kind === "future" || week.kind === "now"
+            ? strings.map.notPlanned
+            : strings.goals.noGoal;
+        if (text !== runText) flush();
+        runText = text;
+        run.push(week);
+        continue;
+      }
+      flush();
+      rows.push(
+        <div className="planner-fv-week" key={week.monday}>
+          {weekLink(week, true)}
+          <Split current={week.kind === "now"} strong={false}>
+            {mine.map((goal) => (
+              <MapUnit
+                goal={goal}
+                key={goal.id}
+                label={strings.map.tasksFor(plannerGoalText(goal))}
+                mark={plannerMapMark(goal, progress(goal))}
+                strings={strings}
+                onClick={() => onOpenGoal(goal)}
+              />
+            ))}
+          </Split>
+        </div>,
+      );
+    }
+    flush();
+    return rows;
+  };
+  const theme = (goal: PlannerGoalDto) => (
+    <button
+      className="planner-theme"
+      title={strings.editor.edit(plannerGoalText(goal))}
+      type="button"
+      onClick={() => onEdit({ kind: "edit", goal })}
+    >
+      {plannerGoalText(goal)}
+    </button>
+  );
+  return (
+    <div
+      className={cn("planner-fv is-following", plannerPillarClass(pillar))}
+      data-testid="planner-year-map"
+    >
+      <div className="planner-fv-star">
+        <span className="planner-yl is-star">{strings.goals.northStar}</span>
+        {map.northStar ? (
+          <button
+            className="planner-ystar"
+            title={strings.editor.edit(strings.goals.northStar)}
+            type="button"
+            onClick={() =>
+              map.northStar && onEdit({ kind: "edit", goal: map.northStar })
+            }
+          >
+            {plannerGoalText(map.northStar)}
+          </button>
+        ) : (
+          <button
+            className="planner-ystar planner-theme-add"
+            type="button"
+            onClick={() =>
+              onEdit({
+                kind: "new",
+                level: "north_star",
+                periodStart: null,
+                pillar: null,
+              })
+            }
+          >
+            {strings.goals.noNorthStar}
+          </button>
+        )}
+      </div>
+      {map.theme && theme(map.theme)}
+      <div className="planner-fv-year">
+        <span className="planner-yl is-period">
+          {strings.goals.year(map.year)}
+        </span>
+        {cards(
+          map.goals.byPillar[pillar],
+          { strong: true },
+          { kind: "new", level: "year", periodStart: map.start, pillar },
+        )}
+      </div>
+      {map.quarters.map((quarter) => (
+        <section className="planner-fv-q" key={quarter.quarter}>
+          <div className="planner-fv-qc">
+            <span className="planner-yl is-period">
+              {strings.goals.quarter(quarter.quarter)}
+            </span>
+            {quarter.theme && theme(quarter.theme)}
+            {cards(
+              quarter.goals.byPillar[pillar],
+              { counted: true },
+              {
+                kind: "new",
+                level: "quarter",
+                periodStart: quarter.start,
+                pillar,
+              },
+            )}
+          </div>
+          <div className="planner-fv-months">
+            {quarter.months.map((month) => (
+              <div className="planner-fv-m" key={month.month}>
+                <div className="planner-fv-mc">
+                  <span className={cn("planner-yl", month.current && "is-now")}>
+                    {strings.months[month.month]}
+                  </span>
+                  {cards(
+                    month.goals.byPillar[pillar],
+                    { current: month.current, counted: true },
+                    {
+                      kind: "new",
+                      level: "month",
+                      periodStart: month.start,
+                      pillar,
+                    },
+                  )}
+                </div>
+                <div className="planner-fv-w">{weeks(month.weeks)}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
@@ -602,9 +814,10 @@ export function Split({
 
 /**
  * One part of a split row: a dot and the goal's heading, then its points as
- * one-line pills, the full width of the card, at every level (fork change,
- * 2026-12-31: replaces the quarter and month five-position progress bar). A
- * struck point is a struck pill; quarter and month goals still read out how
+ * a plain list with a tick circle each, at every level (fork change,
+ * 2026-12-31: replaces the point chips and the quarter and month five-position
+ * progress bar). A wide card lays the list out in columns. A struck point has a
+ * filled circle and a line through it; quarter and month goals still read out how
  * many points are done. The goal's result or task count is read out but not
  * drawn. A quarter goal that lights up its column gets a
  * pencil to open the editor.
@@ -649,10 +862,10 @@ export function MapUnit({
         <span className="planner-u-t">{head}</span>
       </span>
       {points.length > 0 && (
-        <span aria-hidden="true" className="planner-chips">
+        <span aria-hidden="true" className="planner-points">
           {points.map((point) => (
             <span
-              className="planner-chip"
+              className="planner-point"
               data-struck={point.struck || undefined}
               key={point.text}
             >

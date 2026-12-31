@@ -6,7 +6,7 @@ import { plannerTestMount } from "./test-render";
 import { MapUnit } from "./year-map";
 
 // Goals page cards (fork change, 2026-12-31): every goal shows each of its
-// points as a one-line pill, at every level. Quarter and month goals used to
+// points as a list item, at every level. Quarter and month goals used to
 // hide their points behind a five-position progress bar until their column
 // was lit, so their cards looked empty.
 
@@ -39,7 +39,7 @@ describe("goal card points", () => {
     document.body.innerHTML = "";
   });
 
-  it("shows every point of a quarter goal as a pill, struck ones marked", () => {
+  it("shows every point of a quarter goal as a list item, struck ones marked", () => {
     const view = plannerTestMount(
       <MapUnit
         goal={goal}
@@ -49,8 +49,8 @@ describe("goal card points", () => {
         onClick={() => {}}
       />,
     );
-    const pills = Array.from(view.container.querySelectorAll(".planner-chip"));
-    expect(pills.map((pill) => pill.textContent)).toEqual([
+    const items = Array.from(view.container.querySelectorAll(".planner-point"));
+    expect(items.map((item) => item.textContent)).toEqual([
       "Sales calls",
       "Impact method",
       "Metrics",
@@ -58,8 +58,8 @@ describe("goal card points", () => {
       "Fifth point",
       "Sixth point",
     ]);
-    expect(pills[0]?.hasAttribute("data-struck")).toBe(true);
-    expect(pills[1]?.hasAttribute("data-struck")).toBe(false);
+    expect(items[0]?.hasAttribute("data-struck")).toBe(true);
+    expect(items[1]?.hasAttribute("data-struck")).toBe(false);
     // The count of done points is still read out.
     expect(
       view.container.querySelector("button")?.getAttribute("aria-label"),
