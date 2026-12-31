@@ -75,6 +75,11 @@ test("a task is added with the keyboard, due today, and ticked off", async ({
     page.getByRole("dialog").getByText("It is on the list"),
   ).toBeVisible();
   await page.keyboard.press("Escape");
+  // A tick waits a second and can be taken back.
+  await row.getByTestId("today-tick").click();
+  await row.getByTestId("today-undo").click();
+  await expect(row).not.toHaveAttribute("data-ticked", "true");
+  await expect(row).toBeVisible();
   await row.getByTestId("today-tick").click();
   await expect(row).toHaveCount(0);
   await page.reload();

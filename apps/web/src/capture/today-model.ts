@@ -7,16 +7,16 @@ import type {
 // The Today list's rows (fork-owned, docs/fork-customizations.md "One writing box
 // and a slim sidebar"), read from the same board the Tasks page shows.
 
-/** Tasks due today and not done: Doing first, then To Do, then Backlog. */
+/**
+ * Every open task being worked on or lined up: Doing first, then To Do, each in
+ * the board's own order, whatever its due date. Backlog stays on the board.
+ */
 export function captureTodayCards(
   board: PlannerBoardResponse | undefined,
-  today: string,
 ): PlannerBoardCard[] {
   if (!board) return [];
-  const { doing, todo, backlog } = board.columns;
-  return [...doing, ...todo, ...backlog].filter(
-    (card) => card.due_at === today && card.dropped_at === null,
-  );
+  const { doing, todo } = board.columns;
+  return [...doing, ...todo].filter((card) => card.dropped_at === null);
 }
 
 /** The pillar of the task's goal, when it is one of this week's. */
@@ -31,8 +31,8 @@ export function captureCardPillar(
 }
 
 /**
- * The rows to draw: the cards due now, plus the ones just ticked, which stay in
- * their place for a moment so the tick is seen.
+ * The rows to draw: the open cards, with the ones just ticked kept in their
+ * place while the tick can still be taken back.
  */
 export function captureKeepTicked(
   cards: readonly PlannerBoardCard[],
