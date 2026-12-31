@@ -33,6 +33,8 @@ const en = {
   incomeAdded: (amount: string) => `Logged ${amount} as income`,
   answersNotSaved: "It was added, but your last answers weren't saved.",
   markDone: (title: string) => `Mark “${title}” as done`,
+  undo: "Undo",
+  undoDone: (title: string) => `Undo: keep “${title}” open`,
 };
 
 export type CaptureStrings = typeof en;
@@ -65,6 +67,8 @@ const zhCN: CaptureStrings = {
   incomeAdded: (amount) => `已记入收入 ${amount}`,
   answersNotSaved: "已添加，但最后的回答没有保存。",
   markDone: (title) => `将“${title}”标记为完成`,
+  undo: "撤销",
+  undoDone: (title) => `撤销：保留“${title}”`,
 };
 
 export function captureStringsFor(locale: string): CaptureStrings {

@@ -22,7 +22,7 @@ import {
 import { CaptureBox } from "./box";
 import { captureMode, captureTaskWindow } from "./store";
 import { CaptureSwitch } from "./switch";
-import { CaptureToday } from "./today-list";
+import { CAPTURE_UNDO_MS, CaptureToday } from "./today-list";
 
 // The capture box, its step card and the Today list with mocked APIs, on a fixed
 // Wednesday.
@@ -616,36 +616,101 @@ describe("adding several in a row", () => {
 });
 
 describe("the Today list", () => {
-  it("is not there with nothing due", async () => {
+  const pause = (ms: number) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+
+  it("is not there with nothing in To Do or Doing", async () => {
     vi.mocked(plannerFetchBoard).mockResolvedValue(
       board({
-        todo: [card({ due_at: "2026-12-31" }), card({ due_at: null })],
-        done: [card({})],
+        backlog: [card({ id: "tasks/later", status: "backlog" })],
+        done: [card({ id: "tasks/over", status: "done" })],
       }),
     );
     await render();
     expect(byId("today-list")).toBeNull();
   });
 
-  it("shows open tasks due today and marks one done", async () => {
+  it("shows every Doing and To Do task, whatever its due date", async () => {
     vi.mocked(plannerFetchBoard).mockResolvedValue(
       board({
-        todo: [card({ id: "tasks/b", title: "B", goal_id: GOAL })],
+        backlog: [card({ id: "tasks/later", title: "Later" })],
+        todo: [
+          card({ id: "tasks/b", title: "B", goal_id: GOAL }),
+          card({ id: "tasks/c", title: "C", due_at: null }),
+          card({ id: "tasks/d", title: "D", due_at: "2027-02-01" }),
+          card({ id: "tasks/e", title: "E", dropped_at: "2026-12-01" }),
+        ],
         doing: [card({ id: "tasks/a", title: "A", status: "in_progress" })],
+        done: [card({ id: "tasks/over", title: "Over", status: "done" })],
       }),
     );
     await render();
     const rows = allById("today-row");
-    expect(rows.map((row) => row.textContent)).toEqual(["A", "B"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["A", "B", "C", "D"]);
     expect(rows[1]?.className).toContain("planner-p-work");
+  });
+
+  it("waits a second after a tick, then marks the task done", async () => {
+    vi.mocked(plannerFetchBoard).mockResolvedValue(
+      board({
+        todo: [card({ id: "tasks/b", title: "B" })],
+        doing: [card({ id: "tasks/a", title: "A", status: "in_progress" })],
+      }),
+    );
+    await render();
     plannerTestClick(allById("today-tick")[1]);
     await settle();
+    // Nothing is sent yet: the row stays, ticked, with a way back.
+    expect(plannerUpdateTaskRequest).not.toHaveBeenCalled();
+    expect(allById("today-row")).toHaveLength(2);
+    expect(allById("today-row")[1]?.dataset.ticked).toBe("true");
+    expect(byId("today-undo")?.textContent).toBe("Undo");
+    await pause(CAPTURE_UNDO_MS + 100);
+    expect(plannerUpdateTaskRequest).toHaveBeenCalledTimes(1);
     expect(plannerUpdateTaskRequest).toHaveBeenCalledWith("tasks/b", {
       today: TODAY,
       column: "done",
     });
-    // Still in its place for a moment, so the tick is seen.
-    expect(allById("today-row")).toHaveLength(2);
+    expect(byId("today-undo")).toBeNull();
+  });
+
+  it("takes a tick back with Undo, or with a second press of the tick", async () => {
+    vi.mocked(plannerFetchBoard).mockResolvedValue(
+      board({
+        todo: [
+          card({ id: "tasks/a", title: "A" }),
+          card({ id: "tasks/b", title: "B" }),
+        ],
+      }),
+    );
+    await render();
+    plannerTestClick(allById("today-tick")[0]);
+    plannerTestClick(need("today-undo"));
+    plannerTestClick(allById("today-tick")[1]);
+    plannerTestClick(allById("today-tick")[1]);
+    await pause(CAPTURE_UNDO_MS + 200);
+    expect(plannerUpdateTaskRequest).not.toHaveBeenCalled();
+    const rows = allById("today-row");
+    expect(rows.map((row) => row.textContent)).toEqual(["A", "B"]);
+    expect(rows.every((row) => row.dataset.ticked === undefined)).toBe(true);
+  });
+
+  it("keeps a tick when the page is left inside the second", async () => {
+    vi.mocked(plannerFetchBoard).mockResolvedValue(
+      board({ todo: [card({ id: "tasks/a", title: "A" })] }),
+    );
+    await render();
+    plannerTestClick(need("today-tick"));
+    act(() => mount.unmount());
+    await settle();
+    expect(plannerUpdateTaskRequest).toHaveBeenCalledWith("tasks/a", {
+      today: TODAY,
+      column: "done",
+    });
+    // afterEach unmounts a page that is there.
+    await render();
   });
 
   it("opens a task's window from its title", async () => {

@@ -266,7 +266,7 @@ The Notes page has one box to write in, and the sidebar is a short list. Nothing
 - Answers wait for the new id, then are sent one after another (`saver.ts`), and at once if the page is closing; one that fails is sent again with the next, and if the last ones fail a toast offers Retry.
 - Keys: Up and Down, Enter to choose (or skip when nothing is highlighted), Shift+Enter for a new line, Shift+Tab to go back, Escape to close. On a phone the card is a sheet at the foot of the screen, above the keyboard.
 
-**Today**, under the box, lists the open tasks due today, from the board's own cached query. The tick moves a task to Done like the Tasks page does.
+**Today**, under the box, lists every task in Doing and To Do (Doing first, the board's own order, whatever the due date), from the board's own cached query. A tick strikes the row through and waits one second (`CAPTURE_UNDO_MS`): **Undo** on the row, or a second press of the tick, takes it back and nothing is sent. After the second the task moves to Done like on the Tasks page. Leaving the page inside the second moves it at once, so a tick is never lost.
 
 **The sidebar** (`fork/slim-sidebar.tsx`) is the user menu, a search field and six links: Notes, Tasks, Goals, Review, Health, Money. "Cockpit" is called "Tasks" wherever it is read; the address stays `/cockpit`, and so do the names in the code. On a phone the same six links are a tab bar (`fork/phone-tabs.tsx`) and the user menu is the avatar at the end of every page's header. Where the rest went:
 

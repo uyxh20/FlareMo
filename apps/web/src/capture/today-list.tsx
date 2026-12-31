@@ -13,46 +13,72 @@ import {
 import { useCaptureBoard } from "./use-board";
 import "@/planner/goals.css";
 
-// The tasks due today, under the writing box (fork-owned,
-// docs/fork-customizations.md "One writing box and a slim sidebar"). A round
-// tick in the colour of the goal's pillar marks one done; its title opens the
-// task window. With nothing due there is nothing here.
+// The open tasks, under the writing box (fork-owned,
+// docs/fork-customizations.md "One writing box and a slim sidebar"): everything
+// in Doing and To Do. A round tick in the colour of the goal's pillar marks one
+// done; its title opens the task window. With nothing open there is nothing
+// here.
 
-/** How long a ticked row stays, so the tick is seen before the row goes. */
-const TICKED_MS = 700;
+/**
+ * How long a ticked row waits before the task is really moved to Done. Until
+ * then the tick can be taken back, and nothing has been sent.
+ */
+export const CAPTURE_UNDO_MS = 1000;
+
+type Ticked = { card: PlannerBoardCard; index: number };
 
 export function CaptureToday({ visible }: { visible: boolean }) {
   const strings = useCaptureStrings();
   const { today, board } = useCaptureBoard();
   const actions = usePlannerActions({ today });
-  const cards = captureTodayCards(board, today);
-  const [ticked, setTicked] = useState<
-    ReadonlyMap<string, { card: PlannerBoardCard; index: number }>
-  >(new Map());
-  const timers = useRef(new Set<number>());
+  const cards = captureTodayCards(board);
+  const [ticked, setTicked] = useState<ReadonlyMap<string, Ticked>>(new Map());
+  // The ticks still waiting: the card to move and the timer that will move it.
+  const waiting = useRef(
+    new Map<string, { card: PlannerBoardCard; timer: number }>(),
+  );
+  const move = useRef(actions.move);
+  move.current = actions.move;
+  // Leaving the page keeps the ticks: whatever still waits is moved at once.
   useEffect(() => {
-    const running = timers.current;
+    const pending = waiting.current;
     return () => {
-      for (const timer of running) window.clearTimeout(timer);
+      for (const { card, timer } of pending.values()) {
+        window.clearTimeout(timer);
+        move.current(card, "done");
+      }
+      pending.clear();
     };
   }, []);
 
   const rows = captureKeepTicked(cards, ticked);
   if (!visible || rows.length === 0) return null;
 
+  const forget = (id: string) =>
+    setTicked((current) => {
+      const next = new Map(current);
+      next.delete(id);
+      return next;
+    });
+  const undo = (card: PlannerBoardCard) => {
+    const entry = waiting.current.get(card.id);
+    if (!entry) return;
+    window.clearTimeout(entry.timer);
+    waiting.current.delete(card.id);
+    forget(card.id);
+  };
   const tick = (card: PlannerBoardCard, index: number) => {
-    if (ticked.has(card.id)) return;
+    if (waiting.current.has(card.id)) {
+      undo(card);
+      return;
+    }
     setTicked((current) => new Map(current).set(card.id, { card, index }));
-    actions.move(card, "done");
     const timer = window.setTimeout(() => {
-      timers.current.delete(timer);
-      setTicked((current) => {
-        const next = new Map(current);
-        next.delete(card.id);
-        return next;
-      });
-    }, TICKED_MS);
-    timers.current.add(timer);
+      waiting.current.delete(card.id);
+      move.current(card, "done");
+      forget(card.id);
+    }, CAPTURE_UNDO_MS);
+    waiting.current.set(card.id, { card, timer });
   };
 
   return (
@@ -71,13 +97,18 @@ export function CaptureToday({ visible }: { visible: boolean }) {
                 pillar && `planner-p-${pillar}`,
               )}
               data-testid="today-row"
+              data-ticked={done || undefined}
               key={card.id}
             >
               <button
-                aria-label={strings.markDone(card.title)}
+                aria-label={
+                  done
+                    ? strings.undoDone(card.title)
+                    : strings.markDone(card.title)
+                }
+                aria-pressed={done}
                 className="group/tick flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 max-md:size-11 max-md:-ms-1"
                 data-testid="today-tick"
-                disabled={done}
                 type="button"
                 onClick={() => tick(card, index)}
               >
@@ -105,6 +136,16 @@ export function CaptureToday({ visible }: { visible: boolean }) {
               >
                 {card.title}
               </button>
+              {done && (
+                <button
+                  className="shrink-0 cursor-pointer rounded-md px-2 py-1.5 text-[13px] font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 max-md:px-3 max-md:py-2.5"
+                  data-testid="today-undo"
+                  type="button"
+                  onClick={() => undo(card)}
+                >
+                  {strings.undo}
+                </button>
+              )}
             </li>
           );
         })}
